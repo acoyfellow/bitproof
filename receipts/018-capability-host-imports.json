@@ -1,0 +1,30 @@
+{
+  "id": "018-capability-host-imports",
+  "experiment": "18-capability-host-imports",
+  "timestamp": "2026-04-03T15:35:00Z",
+  "verdict": "proven",
+  "intent": "Close the text-only bypass (Receipt 017) by wiring native WebAssembly host imports (env.fs_open, env.net_connect — zero JS runner/RPC glue) directly into the 64-bit Temporal Bitboard guard before syscalls execute.",
+  "execution": {
+    "device": "Linux workspace (bun v1.4.4)",
+    "command": "bun run experiments/18-capability-host-imports/run.ts"
+  },
+  "observed": {
+    "guestWasmBytes": 115,
+    "nathanRubyGlobRc": -1,
+    "nathanEvalRevRc": -1,
+    "benignEgressBeforeSecretRc": 0,
+    "benignNormalFileEgressRc": 0,
+    "allNathanBypassesBlocked": true,
+    "zeroFalseDenials": true,
+    "usPerGuardedWasmFlow": 0.728
+  },
+  "projected": [
+    "Unifies Rivet agentOS native WASM host imports with bitproof 64-bit Temporal Bitboard + SAT proofs so obfuscation (rev, Dir.glob, base64, interpreters) cannot evade enforcement"
+  ],
+  "realized": [
+    "Blocked both Receipt 017 bypasses with EPERM (-1) at the native WASM host-import boundary at 0.728 us/flow with 0 false denials"
+  ],
+  "constraintCleared": "Capability-gated WASM host imports block obfuscated exfil in <1 us (measured 0.728 us) with 0 false denials",
+  "cost": { "bytes": 115, "latencyUs": 0.728 },
+  "sha256": "61db70abe1ad4a93"
+}
