@@ -1,0 +1,49 @@
+{
+  "id": "014-ten-thousand-actors",
+  "experiment": "14-ten-thousand-actors",
+  "timestamp": "2026-04-03T15:00:00Z",
+  "verdict": "proven",
+  "intent": "Run 10,000 concurrent stateful 64-bit Temporal Bitboard actors in 80,000 bytes of flat RAM (with single-blob R2/S3 snapshot) in both a Bun/V8 isolate and a $15 0-PSRAM ESP32-PICO-D4.",
+  "execution": {
+    "device": "Linux workspace (bun v1.4.4) AND M5StickC Plus #1 (ESP32-PICO-D4, 0 PSRAM) via air",
+    "command": "bun run experiments/14-ten-thousand-actors/run.ts && esp32 serial boot"
+  },
+  "observed": {
+    "concurrentActors": 10000,
+    "stateBytesTotal": 80000,
+    "bytesPerActor": 8,
+    "bunIsolate": {
+      "totalSteps": 100000,
+      "totalMs": 65.35,
+      "stepsPerSec": 1530222,
+      "p50StepUs": 0.5,
+      "p99StepUs": 1.44,
+      "exfilCaught": "1000/1000",
+      "falseDenials": 0,
+      "singleBlobSnapshotBytes": 80000,
+      "singleBlobSnapshotUs": 440.19
+    },
+    "esp32Silicon": {
+      "totalSteps": 40000,
+      "totalUs": 87715,
+      "stepsPerSec": 456022,
+      "exfilCaught": "1000/1000",
+      "falseDenials": 0,
+      "sat131BProofUs": 2800,
+      "freeHeapRemainingBytes": 48648
+    }
+  },
+  "projected": [
+    "10,000 stateful agent guards can share one workerd isolate with single-blob 80 KB R2 snapshots instead of 10,000 separate transactional storage writers"
+  ],
+  "realized": [
+    "10,000 concurrent stateful actors ran simultaneously on both Bun/V8 (1.53M steps/sec, p99 1.44 us) and $15 0-PSRAM ESP32 silicon (456k steps/sec, 48.6 KB RAM free)"
+  ],
+  "constraintCleared": "10,000 concurrent stateful actors in 80 KB RAM with 1000/1000 multi-step exfil caught and 0 false denials on both V8 and $15 silicon",
+  "cost": {
+    "bytes": 80000,
+    "latencyUs": 1.44,
+    "freeHeapBytes": 48648
+  },
+  "sha256": "10018f19db15407a"
+}
