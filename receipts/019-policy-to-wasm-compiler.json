@@ -1,0 +1,30 @@
+{
+  "id": "019-policy-to-wasm-compiler",
+  "experiment": "19-policy-to-wasm-compiler",
+  "timestamp": "2026-04-03T15:42:00Z",
+  "verdict": "proven",
+  "intent": "Compile an arbitrary declarative 16-bit, 5-rule safety policy into Tseitin CNF, formally prove all 5 rules UNSAT via DPLL, emit a standalone valid .wasm binary (no hand-coded byte arrays), and verify runtime execution.",
+  "execution": {
+    "device": "Linux workspace (bun v1.4.4)",
+    "command": "bun run experiments/19-policy-to-wasm-compiler/run.ts"
+  },
+  "observed": {
+    "capabilityBits": 16,
+    "rulesCompiled": 5,
+    "emittedWasmBytes": 83,
+    "dpllAllUnsat": true,
+    "dpllVars": 22,
+    "dpllClauses": 20,
+    "compileAndProveMs": 1.458,
+    "allRuntimeChecksPassed": true
+  },
+  "projected": [
+    "Emitted 83-byte .wasm binary runs identically in Cloudflare workerd V8 isolates and wasm3 on ESP32"
+  ],
+  "realized": [
+    "Compiled and DPLL-proved a 16-bit 5-rule policy into an 83-byte standalone .wasm binary in 1.458 ms with 7/7 runtime checks passing"
+  ],
+  "constraintCleared": "End-to-end declarative policy -> DPLL UNSAT -> standalone .wasm compiler in <5 ms",
+  "cost": { "bytes": 83, "proofMs": 1.458 },
+  "sha256": "111f2851fba9f569"
+}
