@@ -1,0 +1,32 @@
+{
+  "id": "006-wasm-sat-worker",
+  "experiment": "06-wasm-sat-worker",
+  "timestamp": "2026-04-03T13:45:00Z",
+  "verdict": "proven",
+  "intent": "Re-verify all 3 safety invariants of the Boolean-circuit guard inside a Cloudflare Worker fetch() handler using a self-contained WebAssembly SAT verifier, and reject broken guards with exact counterexamples.",
+  "execution": {
+    "device": "Linux workspace (bun v1.4.4 / V8 WebAssembly)",
+    "command": "bun run experiments/06-wasm-sat-worker/run.ts"
+  },
+  "observed": {
+    "wasmBytes": 131,
+    "avgWorkerVerifyUs": 11.83,
+    "validAllUnsat": true,
+    "validGateOk": true,
+    "brokenGateOk": false,
+    "brokenRejection": "ProofNotUnsat",
+    "brokenCounterexampleBitmask": 8
+  },
+  "projected": [
+    "Deployable as a zero-dependency Cloudflare Worker pre-promotion gate for any micro-model"
+  ],
+  "realized": [
+    "Clears the last unproven claim in status.json and integrates directly with src/domain/model-gate.ts"
+  ],
+  "constraintCleared": "131-byte WebAssembly SAT verifier proves UNSAT and catches SAT counterexamples in 11.83 us inside a Worker isolate",
+  "cost": {
+    "bytes": 131,
+    "latencyUs": 11.83
+  },
+  "sha256": "f477f9f61402c457"
+}

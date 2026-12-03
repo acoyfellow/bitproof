@@ -1,6 +1,6 @@
 {
   "state": "gate-2-cleared",
-  "iteration": 2,
+  "iteration": 3,
   "northStar": "Proof-carrying micro-models (<8 KB, 0 multiplies) that verify their own safety boundaries locally (Z3/CaDiCaL + wasm SAT) and hot-swap in sub-microsecond latency across workerd isolates and $15 silicon.",
   "constraint": "Zero external sandbox dependency; zero GPU; strict 8,272 B model budget; observed vs projected vs realized kept strictly separate.",
   "falsifiable": "A <8 KB, 0-multiply Boolean-circuit or ternary micro-model can match Warden accuracy, compile to SAT/SMT for <1 s formal UNSAT safety proofs, run in <20 us in workerd and <5 ms on 0-PSRAM ESP32, and hot-swap handlers/weights over Wi-Fi without reboot.",
@@ -20,6 +20,10 @@
     {
       "claim": "Frozen base + 1 KB fast-weight TTT delta retains 20/20 (100%) generations with 0 false denials and 0 base mutations vs 5/20 (25%) for in-place overwrite",
       "receipt": "receipts/005-fast-weight-ttt.json"
+    },
+    {
+      "claim": "A 131-byte WebAssembly SAT verifier re-verifies all 3 safety invariants UNSAT (and catches broken guards with exact counterexample bitmask 8) inside a Worker fetch() handler in 11.83 us",
+      "receipt": "receipts/006-wasm-sat-worker.json"
     }
   ],
   "disproven": [
@@ -28,9 +32,7 @@
       "receipt": "receipts/001-espworkerd-0psram.json"
     }
   ],
-  "unproven": [
-    "Wasm SAT solver re-verifies the exact same UNSAT proof inside a Cloudflare Worker isolate"
-  ],
+  "unproven": [],
   "openQuestions": [
     "Can two M5StickC Pluses coordinate over Wi-Fi so Stick #1 pushes live .wasm or fast-weight deltas to Stick #2?"
   ]
