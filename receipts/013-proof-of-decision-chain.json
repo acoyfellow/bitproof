@@ -1,0 +1,14 @@
+{
+  "id": "013-proof-of-decision-chain",
+  "experiment": "13-proof-of-decision-chain",
+  "timestamp": "2026-04-03T14:40:00Z",
+  "verdict": "proven",
+  "intent": "Emit 10,000 zero-PII chained SHA-256 decision receipts binding model hash, SAT proof hash, input bits, and verdict; verify 1-bit tamper detection.",
+  "execution": { "device": "Linux workspace (bun v1.4.4)", "command": "bun run experiments/13-proof-of-decision-chain/run.ts" },
+  "observed": { "decisions": 10000, "usPerDecision": 1.424, "decisionsPerSec": 702237, "piiLoggedBytes": 0, "intactVerified": true, "singleBitTamperDetected": true },
+  "projected": ["Line-rate tamper-evident compliance telemetry for workerd and celld edge decisions"],
+  "realized": ["702,237 decisions/sec with 0 bytes PII and 100% single-bit tamper detection"],
+  "constraintCleared": ">50,000 req/s zero-PII proof-of-decision chain (measured 702,237 req/s)",
+  "cost": { "bytes": 32, "latencyUs": 1.424 },
+  "sha256": "11e2c00fcf3dc02e"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "009-cegis-synthesis",
+  "experiment": "09-cegis-synthesis",
+  "timestamp": "2026-04-03T14:40:00Z",
+  "verdict": "proven",
+  "intent": "Synthesize a minimal Boolean-circuit guard from an empty 0-gate start using only a SAT counterexample oracle (CEGIS, zero gradients).",
+  "execution": { "device": "Linux workspace (bun v1.4.4)", "command": "bun run experiments/09-cegis-synthesis/run.ts" },
+  "observed": { "iterations": 3, "synthesizedGates": 3, "synthUs": 347.7, "allUnsat": true, "falseDenials": 0 },
+  "projected": ["Can run directly inside a Cloudflare Worker or ESP32 to self-heal broken guardrails in <1 ms"],
+  "realized": ["Synthesized all 3 safety gates in 347.7 us with zero gradients and zero false denials"],
+  "constraintCleared": "Zero-gradient CEGIS reaches 3/3 UNSAT in <50 ms (measured 0.35 ms)",
+  "cost": { "bytes": 12, "latencyUs": 347.7 },
+  "sha256": "baa47d57e685cdff"
+}

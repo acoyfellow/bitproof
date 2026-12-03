@@ -1,0 +1,14 @@
+{
+  "id": "012-hybrid-reflex-autodelta",
+  "experiment": "12-hybrid-reflex-autodelta",
+  "timestamp": "2026-04-03T14:40:00Z",
+  "verdict": "proven",
+  "intent": "Combine fuzzy 8 KB ternary + hard 55 B SAT-proven floor + 1 KB fast-weight auto-delta so disagreements self-patch via ModelGate.",
+  "execution": { "device": "Linux workspace (bun v1.4.4)", "command": "bun run experiments/12-hybrid-reflex-autodelta/run.ts" },
+  "observed": { "pass1Disagreements": 3, "autoDeltasPromoted": 3, "deltaBytesUsed": 12, "pass2Disagreements": 0, "pass2FalseDenials": 0, "totalBudgetBytes": 9335 },
+  "projected": ["Continuous self-hardening edge reflexes under 10 KB total RAM"],
+  "realized": ["All 3 fuzzy misses caught by formal floor and patched via 12 B delta through src/domain/model-gate.ts"],
+  "constraintCleared": "0 disagreements and 0 false denials on replay within 9,335 B total budget",
+  "cost": { "bytes": 9335 },
+  "sha256": "4dd3e361ad03c1dd"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "010-self-refusing-loader",
+  "experiment": "10-self-refusing-loader",
+  "timestamp": "2026-04-03T14:40:00Z",
+  "verdict": "proven",
+  "intent": "Gate POST /handler.wasm with a live WebAssembly SAT check that admits valid handlers and mathematically refuses backdoored handlers.",
+  "execution": { "device": "Linux workspace (bun v1.4.4)", "command": "bun run experiments/10-self-refusing-loader/run.ts" },
+  "observed": { "validStatus": 200, "admitUs": 865.99, "backdooredStatus": 422, "rejectUs": 84.31, "counterexample": 3 },
+  "projected": ["Blueprint for proof-carrying Cloudflare Dynamic Workers / Worker Loaders"],
+  "realized": ["Admitted valid 55 B GUARD and rejected backdoored .wasm in 84.3 us with exact counterexample 3"],
+  "constraintCleared": "Runtime mathematically refuses unsafe .wasm handlers at load time in <1 ms",
+  "cost": { "bytes": 55, "latencyUs": 84.31 },
+  "sha256": "1701dd0c6a1aed72"
+}

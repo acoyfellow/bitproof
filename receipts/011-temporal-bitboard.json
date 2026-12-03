@@ -1,0 +1,14 @@
+{
+  "id": "011-temporal-bitboard",
+  "experiment": "11-temporal-bitboard",
+  "timestamp": "2026-04-03T14:40:00Z",
+  "verdict": "proven",
+  "intent": "Encode an 8-step agent session into one 64-bit integer bitboard and exhaustively model-check all 65,536 secret/egress trajectories.",
+  "execution": { "device": "Linux workspace (bun v1.4.4)", "command": "bun run experiments/11-temporal-bitboard/run.ts" },
+  "observed": { "stateBits": 64, "trajectoriesChecked": 65536, "unsafeTrajectories": 64256, "counterexamples": 0, "temporalUnsat": true, "benignAllowed": true, "modelCheckMs": 53.42 },
+  "projected": ["Multi-step formal model checking of agent tool trajectories inside a Durable Object"],
+  "realized": ["Verified 65,536 8-step temporal trajectories with 0 counterexamples in 53.42 ms"],
+  "constraintCleared": "Exhaustive 8-step temporal safety UNSAT in 64-bit state with 0 allocations",
+  "cost": { "bytes": 8, "proofMs": 53.42 },
+  "sha256": "e9a73d1a18635f57"
+}
