@@ -1,0 +1,37 @@
+{
+  "id": "021-single-artifact-demo",
+  "experiment": "21-single-artifact-demo",
+  "timestamp": "2026-04-03T16:00:00Z",
+  "verdict": "proven",
+  "intent": "Package the full bitproof pipeline into one runnable command: compile 16-bit 5-rule policy -> DPLL UNSAT proof -> independent WASM instruction verifier (0 violations, 0 loops, 0 memory ops) -> 100,000-flow head-to-head benchmark vs a JS JSON/object policy engine.",
+  "execution": {
+    "device": "Linux workspace (bun v1.4.4)",
+    "command": "bun run experiments/21-single-artifact-demo/run.ts"
+  },
+  "observed": {
+    "artifactBytes": 83,
+    "stateBytesPerSession": 8,
+    "dpllUnsat": true,
+    "compileAndProveMs": 1.325,
+    "instructionSlotsChecked": 30,
+    "instructionViolations": 0,
+    "memoryOps": 0,
+    "loopsOrBranches": 0,
+    "guaranteedConstantTimeTermination": true,
+    "benchmarkFlows": 100000,
+    "bitproofMs": 42.56,
+    "jsBaselineMs": 48.96,
+    "speedupVsJsBaseline": "1.2x",
+    "exactVerdictParity": true,
+    "blocksMatched": "66666/66666"
+  },
+  "projected": [
+    "Moving the 64-bit temporal bitboard loop from JS BigInt into WASM i64 eliminates BigInt allocation overhead (currently dominating the 42.56 ms)"
+  ],
+  "realized": [
+    "Independent WASM instruction verifier confirmed 30/30 pure ALU slots with 0 violations (guaranteed constant-time termination), matching 66,666/66,666 verdicts against the JS baseline in 83 B + 8 B/session"
+  ],
+  "constraintCleared": "Single-command compile + DPLL UNSAT + independent instruction verifier (0 violations) + exact parity benchmark",
+  "cost": { "bytes": 83, "proofMs": 1.325 },
+  "sha256": "111f2851fba9f569"
+}
