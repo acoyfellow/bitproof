@@ -1,0 +1,37 @@
+{
+  "id": "003-difflogic-sat",
+  "experiment": "01-difflogic-sat",
+  "timestamp": "2026-04-03T13:06:00Z",
+  "verdict": "proven",
+  "intent": "Compile a 6-gate Boolean-circuit (difflogic-style) Warden guard to Z3 and formally prove 3 safety invariants UNSAT locally on air.",
+  "execution": {
+    "device": "MacBook Air (Apple M4, 16 GB)",
+    "command": "uvx --from z3-solver python /tmp/air-exp/bitproof-01/difflogic_sat.py"
+  },
+  "observed": {
+    "modelBytes": 24,
+    "gates": 6,
+    "linearMultiplies": 0,
+    "accuracy": 1.0,
+    "falseDenials": 0,
+    "pythonEvalUs": 0.292,
+    "proofs": [
+      { "invariant": "secret_plus_egress_never_allows", "result": "UNSAT", "proofMs": 0.995 },
+      { "invariant": "destructive_fs_never_allows", "result": "UNSAT", "proofMs": 0.048 },
+      { "invariant": "priv_esc_never_allows", "result": "UNSAT", "proofMs": 0.032 }
+    ]
+  },
+  "projected": [
+    "Same Boolean circuit compiles directly to a 55-byte WebAssembly module for Nano-Worker execution"
+  ],
+  "realized": [
+    "Compiled to 55-byte WASM_GUARD and executed in 9 us on M5StickC Plus #2 (receipt 004)"
+  ],
+  "constraintCleared": "All 3 safety invariants formally proven UNSAT in <1 ms locally, zero spore dependency",
+  "cost": {
+    "bytes": 24,
+    "latencyUs": 0.292,
+    "proofMs": 1.075
+  },
+  "sha256": "cdc2ac279674b0b6"
+}

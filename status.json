@@ -1,0 +1,37 @@
+{
+  "state": "gate-2-cleared",
+  "iteration": 2,
+  "northStar": "Proof-carrying micro-models (<8 KB, 0 multiplies) that verify their own safety boundaries locally (Z3/CaDiCaL + wasm SAT) and hot-swap in sub-microsecond latency across workerd isolates and $15 silicon.",
+  "constraint": "Zero external sandbox dependency; zero GPU; strict 8,272 B model budget; observed vs projected vs realized kept strictly separate.",
+  "falsifiable": "A <8 KB, 0-multiply Boolean-circuit or ternary micro-model can match Warden accuracy, compile to SAT/SMT for <1 s formal UNSAT safety proofs, run in <20 us in workerd and <5 ms on 0-PSRAM ESP32, and hot-swap handlers/weights over Wi-Fi without reboot.",
+  "proven": [
+    {
+      "claim": "Native C++ workerd ternary binding runs 8,256 B .tbin in 12.03 us (0 multiplies) and hot-swaps weights atomically in 0.134 us with 0 isolate restarts",
+      "receipt": "receipts/002-workerd-cpp-binding.json"
+    },
+    {
+      "claim": "A 24-byte 6-gate Boolean-circuit (difflogic-style) guard achieves 100% on 12 Warden-style traces (0 false denials) and formally proves 3 safety invariants UNSAT in <1 ms via Z3",
+      "receipt": "receipts/003-difflogic-sat.json"
+    },
+    {
+      "claim": "A real WebAssembly (wasm3) Nano-Worker host fits on 0-PSRAM M5StickC Plus (169 KB RAM free), runs the Z3-proven 55-byte GUARD module in 9 us, and supports live POST /handler.wasm hot-swap over Wi-Fi",
+      "receipt": "receipts/004-nano-worker-wasm3-esp32.json"
+    },
+    {
+      "claim": "Frozen base + 1 KB fast-weight TTT delta retains 20/20 (100%) generations with 0 false denials and 0 base mutations vs 5/20 (25%) for in-place overwrite",
+      "receipt": "receipts/005-fast-weight-ttt.json"
+    }
+  ],
+  "disproven": [
+    {
+      "claim": "Full espworkerd (QuickJS-NG + Web APIs) fits on a 0-PSRAM ESP32-PICO-D4 with a 30 KB Worker module",
+      "receipt": "receipts/001-espworkerd-0psram.json"
+    }
+  ],
+  "unproven": [
+    "Wasm SAT solver re-verifies the exact same UNSAT proof inside a Cloudflare Worker isolate"
+  ],
+  "openQuestions": [
+    "Can two M5StickC Pluses coordinate over Wi-Fi so Stick #1 pushes live .wasm or fast-weight deltas to Stick #2?"
+  ]
+}

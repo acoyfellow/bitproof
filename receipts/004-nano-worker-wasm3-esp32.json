@@ -1,0 +1,35 @@
+{
+  "id": "004-nano-worker-wasm3-esp32",
+  "experiment": "05-nano-worker",
+  "timestamp": "2026-04-03T13:12:00Z",
+  "verdict": "proven",
+  "intent": "Run a real WebAssembly (wasm3) Nano-Worker host on 0-PSRAM M5StickC Plus #2 executing the SAT-proven 55-byte GUARD module with live POST /handler.wasm hot-swap.",
+  "execution": {
+    "device": "M5StickC Plus #2 (ESP32-PICO-D4, 0 PSRAM, /dev/cu.usbserial-7152181438) via air",
+    "command": "idf.py build && esptool.py write_flash -b 115200 0x10000 build/nano_worker_esp32.bin"
+  },
+  "observed": {
+    "bootMs": 1947,
+    "runtime": "wasm3",
+    "handler": "GUARD",
+    "wasmBytes": 55,
+    "avgEvalUs": 9,
+    "freeHeapBytes": 169476,
+    "batteryPct": 99,
+    "wifiAp": "nano-worker (192.168.4.1)",
+    "endpoints": ["GET /info", "POST /fetch", "POST /handler.wasm"]
+  },
+  "projected": [
+    "Can accept any <=4 KB WebAssembly handler over Wi-Fi without reboot"
+  ],
+  "realized": [
+    "Directly consumed the SAT-proven Boolean circuit from receipt 003 on $15 0-PSRAM silicon"
+  ],
+  "constraintCleared": "Real sandboxed WebAssembly handler host fits on 0-PSRAM ESP32 with 169 KB RAM free and 9 us eval",
+  "cost": {
+    "bytes": 55,
+    "latencyUs": 9,
+    "freeHeapBytes": 169476
+  },
+  "sha256": "fa550009a032b004"
+}

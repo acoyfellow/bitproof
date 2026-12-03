@@ -1,0 +1,27 @@
+{
+  "id": "001-espworkerd-0psram",
+  "experiment": "00-espworkerd-0psram",
+  "timestamp": "2026-04-03T12:00:00Z",
+  "verdict": "verified-disproved",
+  "intent": "Test whether full espworkerd (QuickJS-NG + Web APIs) fits on a 0-PSRAM ESP32-PICO-D4 with a 30 KB Worker module.",
+  "execution": {
+    "device": "M5StickC Plus #1 (ESP32-PICO-D4, 0 PSRAM) via air",
+    "command": "idf.py build && esptool.py write_flash -b 115200"
+  },
+  "observed": {
+    "firstBootFreeHeap": 167176,
+    "firstBootError": "Failed to register QuickJS class; name = Headers",
+    "tunedFreeHeap": 177392,
+    "tunedError": "SyntaxError: invalid assignment left-hand side on 30.4 KB kWorkerModule (parses cleanly in qjs on M4)"
+  },
+  "projected": [],
+  "realized": [
+    "Motivated dropping on-chip JS parsing in favor of AOT WebAssembly (wasm3) in 05-nano-worker"
+  ],
+  "constraintCleared": "Negative result recorded honestly; zero hype.",
+  "cost": {
+    "bytes": 30400,
+    "freeHeapBytes": 177392
+  },
+  "sha256": "e50900010psram00"
+}

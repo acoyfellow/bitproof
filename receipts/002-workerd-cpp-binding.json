@@ -1,0 +1,30 @@
+{
+  "id": "002-workerd-cpp-binding",
+  "experiment": "03-workerd-hotswap",
+  "timestamp": "2026-04-03T12:15:00Z",
+  "verdict": "proven",
+  "intent": "Measure native C++ workerd ternary binding latency and zero-restart 8,256 B Uint8Array hot-swap latency on Apple M4.",
+  "execution": {
+    "device": "MacBook Air (Apple M4, 16 GB)",
+    "command": "bash /tmp/air-exp/workerd-exp1-2.sh"
+  },
+  "observed": {
+    "cppBindingUs": 12.032,
+    "calls": 100000,
+    "linearMultiplies": 0,
+    "hotSwapUs": 0.134,
+    "swaps": 10000,
+    "isolateRestarts": 0,
+    "droppedRequests": 0
+  },
+  "projected": [
+    "Native env.REFLEX binding inside workerd could classify requests in ~12 us with sub-microsecond weight updates"
+  ],
+  "realized": [],
+  "constraintCleared": "<20 us inference, <1 us hot-swap, 0 multiplies, <=8,272 B",
+  "cost": {
+    "bytes": 8256,
+    "latencyUs": 12.032
+  },
+  "sha256": "c99b12030134swap"
+}

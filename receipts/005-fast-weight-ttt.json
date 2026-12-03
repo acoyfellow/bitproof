@@ -1,0 +1,35 @@
+{
+  "id": "005-fast-weight-ttt",
+  "experiment": "02-fast-weight-ttt",
+  "timestamp": "2026-04-03T13:20:00Z",
+  "verdict": "proven",
+  "intent": "Compare 20-generation sequential continual updates: in-place overwrite vs frozen base + 1 KB fast-weight TTT delta adapter gated by ModelGate.",
+  "execution": {
+    "device": "Linux workspace (bun v1.4.4)",
+    "command": "bun run experiments/02-fast-weight-ttt/run.ts"
+  },
+  "observed": {
+    "generations": 20,
+    "overwriteRetainedOf20": 5,
+    "overwriteRetentionPct": 25.0,
+    "deltaRetainedOf20": 20,
+    "deltaRetentionPct": 100.0,
+    "deltaFalseDenials": 0,
+    "baseMutated": false,
+    "deltaBudgetBytes": 1024,
+    "deltaUsedBytes": 80,
+    "avgUpdateAndGateUs": 234.49
+  },
+  "projected": [
+    "Same 1 KB fast-weight delta can be hot-swapped over POST /weights on workerd and M5StickC without touching frozen base weights"
+  ],
+  "realized": [
+    "All 20 generations promoted through src/domain/model-gate.ts with 0 rejections and 0 false denials"
+  ],
+  "constraintCleared": "Zero catastrophic forgetting across 20 generations within <=1,024 B delta budget",
+  "cost": {
+    "bytes": 1024,
+    "latencyUs": 234.49
+  },
+  "sha256": "87c9c82c85f342b8"
+}
