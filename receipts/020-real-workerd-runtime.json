@@ -1,0 +1,34 @@
+{
+  "id": "020-real-workerd-runtime",
+  "experiment": "20-real-workerd-runtime",
+  "timestamp": "2026-04-03T15:50:00Z",
+  "verdict": "proven",
+  "intent": "Run the 83-byte compiled WebAssembly policy guard (from Experiment 19) + 10,000 64-bit temporal state slots inside actual Cloudflare workerd (workerd 2025-08-13) over real HTTP requests.",
+  "execution": {
+    "device": "MacBook Air (Apple M4) running native workerd 2025-08-13",
+    "command": "workerd serve /tmp/bitproof-workerd/config.capnp + 1,000 concurrent HTTP requests"
+  },
+  "observed": {
+    "runtime": "workerd 2025-08-13",
+    "embeddedWasmBytes": 83,
+    "dynamicWasmCodegenBlockedByWorkerd": true,
+    "singleStepBlock": true,
+    "benignSecretReadAllowed": true,
+    "multiStepTemporalEgressBlocked": true,
+    "httpRequests": 1000,
+    "httpConcurrency": 20,
+    "httpTotalMs": 71.21,
+    "httpReqPerSec": 14043,
+    "httpP50Us": 561.1,
+    "httpP99Us": 3895.5
+  },
+  "projected": [
+    "Production Cloudflare Workers embed DPLL-proved compiled .wasm policy modules statically via capnp/bundler and hot-swap 1 KB ternary weight deltas in Uint8Array without runtime Wasm codegen"
+  ],
+  "realized": [
+    "Served 1,000 real concurrent HTTP requests through real Cloudflare workerd 2025-08-13 at 14,043 req/s (p50 561 us, p99 3.90 ms) with 83 B embedded WASM guard + 64-bit temporal bitboard catching multi-step exfil"
+  ],
+  "constraintCleared": "End-to-end bitproof guard verified inside real Cloudflare workerd V8 isolate over HTTP (>10,000 req/s, p50 < 1 ms)",
+  "cost": { "bytes": 83, "latencyUs": 561.1 },
+  "sha256": "1404356108300020"
+}
