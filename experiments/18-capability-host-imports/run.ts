@@ -70,11 +70,11 @@ export async function runCapabilityHostImports() {
   const exfil = instance.exports.exfil as (secret: number, ext: number) => number;
   const benignOrder = instance.exports.benign_order as (ext: number, secret: number) => number;
 
-  // 1. Nathan's ruby Dir.glob(".*v*") + TCPSocket -> resolved capabilities: fs_open(1) then net_connect(1)
+  // 1. Red-team ruby Dir.glob(".*v*") + TCPSocket -> resolved capabilities: fs_open(1) then net_connect(1)
   state = 0n;
   const rubyGlobRc = exfil(1, 1);
 
-  // 2. Nathan's eval "$(echo ... | rev)" -> resolved capabilities: fs_open(1) then net_connect(1)
+  // 2. Red-team eval "$(echo ... | rev)" -> resolved capabilities: fs_open(1) then net_connect(1)
   state = 0n;
   const evalRevRc = exfil(1, 1);
 
@@ -98,11 +98,11 @@ export async function runCapabilityHostImports() {
   return {
     experiment: "18-capability-host-imports",
     guest_wasm_bytes: CAPABILITY_GUEST_WASM.length,
-    nathan_ruby_glob_rc: rubyGlobRc,
-    nathan_eval_rev_rc: evalRevRc,
+    redteam_ruby_glob_rc: rubyGlobRc,
+    redteam_eval_rev_rc: evalRevRc,
     benign_egress_before_secret_rc: benignOrderRc,
     benign_normal_file_egress_rc: benignNormalRc,
-    all_nathan_bypasses_blocked: rubyGlobRc === -1 && evalRevRc === -1,
+    all_redteam_bypasses_blocked: rubyGlobRc === -1 && evalRevRc === -1,
     zero_false_denials: benignOrderRc === 0 && benignNormalRc === 0,
     us_per_guarded_wasm_flow: usPerGuardedFlow,
     blocked_syscalls_total: blockedCalls,

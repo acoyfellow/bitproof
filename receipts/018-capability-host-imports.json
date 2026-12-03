@@ -10,11 +10,11 @@
   },
   "observed": {
     "guestWasmBytes": 115,
-    "nathanRubyGlobRc": -1,
-    "nathanEvalRevRc": -1,
+    "redteamRubyGlobRc": -1,
+    "redteamEvalRevRc": -1,
     "benignEgressBeforeSecretRc": 0,
     "benignNormalFileEgressRc": 0,
-    "allNathanBypassesBlocked": true,
+    "allRedteamBypassesBlocked": true,
     "zeroFalseDenials": true,
     "usPerGuardedWasmFlow": 0.728
   },
