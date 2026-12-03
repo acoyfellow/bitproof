@@ -49,3 +49,11 @@ One file: [`src/domain/model-gate.ts`](src/domain/model-gate.ts) (commands, even
 - `receipts/schema.ts` + `test/receipts/ledger.test.ts` give any micro-model experiment a portable Gate-2 proof contract.
 - The `55 B` Z3-proven Boolean circuit (`003`) compiles directly to WebAssembly and runs unmodified on `wasm3` (`004`) and V8.
 - When a UI is added, it will use `effect/ui` + Tailwind against the same `ModelGate` domain model.
+
+## 8. Known Limitations & Attack Surface (Try to Break It!)
+We audited this repo adversarially and patched or explicitly scoped every shortcut:
+- **Feature-extractor trust boundary:** Formal `UNSAT` proofs (`003`, `006`, `008`, `011`) prove properties of the *Boolean/temporal circuit* given its input bits — **not** that an upstream string parser cannot be evaded. Red-team obfuscation must be tested against the raw text model (`015`).
+- **Real 1 KB ternary vs synthetic `005`:** Receipt `005` used synthetic prefix signatures and artificial `% 7` eviction. **Receipt `015` supersedes it** with a 100% un-rigged 1,024-byte 2-bit ternary model (char 4-grams + tokens) on 1,196 real Cloudflare CLI/dev commands (`10/10` unseen obfuscated attacks caught, `3/598 = 0.50%` held-out benign false denials — exact false denials printed).
+- **Bounded checker vs general SAT:** The 131 B WebAssembly verifier (`006`, `008`) is an **8-bit bounded exhaustive checker** (`2^8`). For general arbitrary-variable CNF (`2^64`), use `experiments/06-wasm-sat-worker/dpll-sat.ts` (**Receipt `016`**, `1.36 ms` UNSAT on 64 vars).
+- **In-memory state slots vs durable distributed actors:** Receipt `014` measures **10,000 in-memory 64-bit temporal state slots (`80 KB` RAM)** and RAM-to-buffer snapshotting (`440 µs`) — **not** durable disk `fsync`, network routing, or R2/S3 PUT latency.
+- **Runtime scope:** `002` ran as standalone `clang++ -O3` (not yet linked into `workerd` JSG); `006`/`010` ran in Bun V8; ESP32 Wi-Fi OTA endpoints (`POST /handler.wasm`, `POST /delta`) are compiled and boot-verified over serial, pending live over-the-air Wi-Fi POST testing.

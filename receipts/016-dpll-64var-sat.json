@@ -1,0 +1,31 @@
+{
+  "id": "016-dpll-64var-sat",
+  "experiment": "06-wasm-sat-worker",
+  "timestamp": "2026-04-03T15:20:00Z",
+  "verdict": "proven",
+  "intent": "Replace 8-bit exhaustive brute-force claims with a general DPLL SAT solver (unit propagation + backtracking) accepting arbitrary DIMACS CNF on a 64-variable (2^64 = 1.84e19) policy where brute force is physically impossible.",
+  "execution": {
+    "device": "Linux workspace (bun v1.4.4)",
+    "command": "bun run experiments/06-wasm-sat-worker/dpll-sat.ts"
+  },
+  "observed": {
+    "solver": "dpll-unit-prop",
+    "variables": 64,
+    "searchSpace": "2^64 (1.84e19)",
+    "validPolicyUnsat": true,
+    "validProofMs": 1.363,
+    "validPropagations": 64,
+    "brokenPolicySat": true,
+    "brokenProofMs": 0.683,
+    "brokenCounterexample": { "x32": true, "x33": false }
+  },
+  "projected": [
+    "Clarifies boundary: 131 B WASM checker (006/008) is a bounded 8-bit exhaustive checker; dpll-sat.ts handles general arbitrary-variable CNF"
+  ],
+  "realized": [
+    "Proved 64-variable UNSAT in 1.36 ms and localized single broken implication (x32 -> x33) in 0.68 ms"
+  ],
+  "constraintCleared": "General DPLL SAT solver verified on 2^64 search space in <2 ms",
+  "cost": { "proofMs": 1.363 },
+  "sha256": "d911640013630016"
+}
