@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>pop · cloud edge + $15 edge, live</title>
+<title>pop · shared policy across cloud and device edges</title>
 <style>
   @import url("https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400;600&family=Google+Sans+Flex:wght@400;600&display=swap");
   :root { --bg: #fff; --soft: #f4f4f2; --ink: #18181b; --mut: #71717a; --line: #e4e4e7; --acc: #F38020; --ok: #15803d; --bad: #b91c1c; }
@@ -44,18 +44,30 @@
   .out { font: 13px "Google Sans Code", monospace; background: var(--soft); border-radius: 8px; padding: .6rem .75rem; min-height: 2.4rem; white-space: pre-wrap; }
   .key { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font: 12px "Google Sans Code", monospace; color: var(--mut); margin-top: .3rem; }
   .key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
-  @media (max-width: 520px) { .rig { gap: 4%; } .body { padding: 6px 6px 22px; border-radius: 11px; } .body::after { height: 9px; bottom: 6px; } .cap { font-size: 10.5px; } }
+  @media (max-width: 600px) {
+    main { padding: 1.4rem 1rem 3rem; }
+    h1 { font-size: 1.3rem; }
+    .rig { grid-template-columns: 1fr 1fr; grid-template-areas: "c c" "a b"; gap: 2.6rem 12%; padding-bottom: 0; margin-top: 1.2rem; }
+    .d-a { grid-area: a; } .d-b { grid-area: b; } .d-c { grid-area: c; }
+    .d-c .body { max-width: 46vw; }
+    .body { max-width: 40vw; padding: 7px 7px 24px; border-radius: 12px; }
+    .body::after { height: 10px; bottom: 7px; }
+    .cap { font-size: 11px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; }
+    .row button { width: 100%; padding: .6rem .5rem; font-size: 12.5px; text-align: left; }
+    .out, .ticker { font-size: 12px; overflow-wrap: anywhere; }
+  }
 </style>
 <main>
   <span class="tag">bitproof pop</span><span class="live" id="live"><i></i><span>connecting</span></span>
-  <h1>One policy. A Cloudflare edge and two $15 edges. One state.</h1>
+  <h1>Shared policy and state across a Worker and two ESP32 boards</h1>
   <p>These three screens are live. The middle one is this Worker. The outer two mirror the LCDs of two ESP32 sticks on a desk, line for line. Each PoP runs the same 454,305-domain blocklist, the same two proven sequence kernels, and the same rate limit, at 1 byte per client.</p>
 
   <div class="rig" id="rig">
     <svg class="wires" id="wires"></svg>
-    <div class="dev"><div class="body"><canvas id="s-4D04" width="270" height="480"></canvas></div><div class="cap"><b>4D04</b> · ESP32 $15<br><span id="c-4D04">waiting</span></div></div>
-    <div class="dev"><div class="body cloud"><canvas id="s-cloud" width="270" height="480"></canvas></div><div class="cap"><b>cloud</b> · Worker + DO<br><span id="c-cloud">pop.customer0.dev</span></div></div>
-    <div class="dev"><div class="body"><canvas id="s-0BB8" width="270" height="480"></canvas></div><div class="cap"><b>0BB8</b> · ESP32 $15<br><span id="c-0BB8">waiting</span></div></div>
+    <div class="dev d-a"><div class="body"><canvas id="s-4D04" width="270" height="480"></canvas></div><div class="cap"><b>4D04</b> · ESP32<br><span id="c-4D04">waiting</span></div></div>
+    <div class="dev d-c"><div class="body cloud"><canvas id="s-cloud" width="270" height="480"></canvas></div><div class="cap"><b>cloud</b> · Worker + DO<br><span id="c-cloud">pop.customer0.dev</span></div></div>
+    <div class="dev d-b"><div class="body"><canvas id="s-0BB8" width="270" height="480"></canvas></div><div class="cap"><b>0BB8</b> · ESP32<br><span id="c-0BB8">waiting</span></div></div>
   </div>
   <div class="ticker" id="ticker">Waiting for traffic. Press a button below and watch the middle screen.</div>
   <div class="key">
@@ -142,9 +154,18 @@ function layout() {
   const r = rig.getBoundingClientRect();
   for (const id of ["4D04", "cloud", "0BB8"]) {
     const b = document.getElementById("s-" + id).getBoundingClientRect();
-    pos[id] = { x: b.left - r.left + b.width / 2, y: b.top - r.top + b.height * 0.38, l: b.left - r.left, rr: b.right - r.left, bot: b.bottom - r.top };
+    pos[id] = { x: b.left - r.left + b.width / 2, y: b.top - r.top + b.height * 0.38, l: b.left - r.left, rr: b.right - r.left, top: b.top - r.top, bot: b.bottom - r.top };
   }
   const a = pos["4D04"], c = pos.cloud, b = pos["0BB8"];
+  if (c.bot < a.top) { // stacked (phone): cloud on top, sticks below
+    svg.innerHTML = `
+    <path class="wire" id="w-l" d="M${a.x},${a.top - 10} L${c.l - 14},${c.bot - 24}"/>
+    <path class="wire" id="w-r" d="M${c.rr + 14},${c.bot - 24} L${b.x},${b.top - 10}"/>
+    <path class="wire" id="w-a" d="M${a.rr + 6},${a.y} L${b.l - 6},${b.y}"/>
+    <text class="wlabel" x="${c.x}" y="${(c.bot + a.top) / 2 + 4}" text-anchor="middle">bridge</text>
+    <text class="wlabel" x="${(a.rr + b.l) / 2}" y="${a.y - 10}" text-anchor="middle">radio</text>`;
+    return;
+  }
   const yA = Math.max(a.bot, b.bot) + 26;
   svg.innerHTML = `
     <path class="wire" id="w-l" d="M${a.rr + 10},${a.y} L${c.l - 10},${c.y}"/>
