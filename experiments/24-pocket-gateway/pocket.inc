@@ -16,7 +16,7 @@ static esp_partition_mmap_handle_t BL_H;
 static int BL_MMAP = 0;
 
 static void bl_init(void) {
-    BL_P = esp_partition_find_first(0x40, 0x00, "blocklist");
+    BL_P = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "blocklist");
     if (!BL_P) { ESP_LOGE(TAG, "no blocklist partition"); return; }
     uint8_t hdr[16];
     if (esp_partition_read(BL_P, 0, hdr, 16) != ESP_OK || memcmp(hdr, "BL40", 4) != 0) { ESP_LOGE(TAG, "blocklist magic missing"); return; }
