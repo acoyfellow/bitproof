@@ -1,0 +1,9 @@
+{
+  "deny": {
+    "no_blocklist": ["blocklisted"]
+  },
+  "denyAfter": {
+    "no_internal_then_tunnel": { "first": "internal_name", "then": "tunnel_shape" },
+    "no_tunnel_then_txt": { "first": "tunnel_shape", "then": "txt_query" }
+  }
+}
