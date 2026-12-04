@@ -45,7 +45,7 @@ class Stick:
             self.p.write((line + "\n").encode())
             end = time.time() + timeout
             while time.time() < end:
-                chunk = self.p.read(512)
+                chunk = self.p.read(max(1, self.p.in_waiting))
                 if chunk: self.buf += chunk
                 while b"\n" in self.buf:
                     l, self.buf = self.buf.split(b"\n", 1)

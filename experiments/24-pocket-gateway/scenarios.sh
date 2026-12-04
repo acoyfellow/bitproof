@@ -6,7 +6,7 @@ dns() { # client qtype name
   echo "dns client=$1 $2 $3 -> $(echo "$last" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(("BLOCK " + ",".join(d["why"])) if d["block"] else "allow", "stick=%dus" % d["stickUs"], "rtt=%dus" % d["rttUs"])') answer=${out:-<none>}"
 }
 http() { # agent method url
-  code=$(curl -s -o /tmp/body -w '%{http_code}' -x "http://agent$1:x@127.0.0.1:8899" -X $2 ${4:+--data "$4"} --max-time 10 "$3"); last=$(tail -1 /tmp/pocket.jsonl)
+  code=$(curl -s -o /tmp/body -w '%{http_code}/%{http_connect}' -x "http://agent$1:x@127.0.0.1:8899" -X $2 ${4:+--data "$4"} --max-time 10 "$3"); last=$(tail -1 /tmp/pocket.jsonl)
   echo "http agent=$1 $2 $3 -> status=$code $(echo "$last" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(("BLOCK " + ",".join(d["why"])) if d["block"] else "allow", "stick=%dus" % d["stickUs"])')"
 }
 curl -s 127.0.0.1:8898/reset > /dev/null

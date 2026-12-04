@@ -14,6 +14,9 @@ static uint32_t BL_N = 0;
 static const esp_partition_t *BL_P = NULL;
 static esp_partition_mmap_handle_t BL_H;
 static int BL_MMAP = 0;
+#define BL_IDX_BITS 10                                       // 1024 buckets on the top 10 hash bits: 4 KB RAM, ~9 flash probes instead of ~19
+static uint32_t BL_IDX[(1 << BL_IDX_BITS) + 1];
+static int64_t BL_IDX_US = 0;
 
 static void bl_init(void) {
     BL_P = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "blocklist");
@@ -26,6 +29,17 @@ static void bl_init(void) {
     if (len > BL_P->size) len = BL_P->size;
     const void *ptr;
     if (esp_partition_mmap(BL_P, 0, len, ESP_PARTITION_MMAP_DATA, &ptr, &BL_H) == ESP_OK) { BL = (const uint8_t *)ptr + 16; BL_MMAP = 1; }
+    if (!BL_MMAP) return;
+    int64_t t0 = esp_timer_get_time();
+    uint32_t k = 0;
+    // bucket = top BL_IDX_BITS of the 40-bit hash = top bits of the first 2 bytes
+    for (uint32_t i = 0; i < BL_N; i++) {
+        const uint8_t *e = BL + (size_t)i * 5;
+        uint32_t b = ((uint32_t)e[0] << 8 | e[1]) >> (16 - BL_IDX_BITS);
+        while (k <= b) BL_IDX[k++] = i;
+    }
+    while (k <= (1u << BL_IDX_BITS)) BL_IDX[k++] = BL_N;
+    BL_IDX_US = esp_timer_get_time() - t0;
 }
 
 static inline uint64_t bl_get(uint32_t i) {
@@ -46,6 +60,7 @@ static int bl_has(const char *s, int n) {
     if (!BL_N) return 0;
     uint64_t h = fnv40(s, n);
     uint32_t lo = 0, hi = BL_N;
+    if (BL_MMAP) { uint32_t b = (uint32_t)(h >> (40 - BL_IDX_BITS)); lo = BL_IDX[b]; hi = BL_IDX[b + 1]; }
     while (lo < hi) {
         uint32_t mid = (lo + hi) >> 1;
         uint64_t v = bl_get(mid);
@@ -225,7 +240,10 @@ static void pocket_serial_task(void *arg) {
     uint8_t chunk[128];
     int ll = 0;
     while (1) {
-        int r = uart_read_bytes(UART_NUM_0, chunk, sizeof(chunk), pdMS_TO_TICKS(20));
+        int r = uart_read_bytes(UART_NUM_0, chunk, 1, portMAX_DELAY);   // block for the first byte, then drain what is buffered
+        size_t avail = 0;
+        uart_get_buffered_data_len(UART_NUM_0, &avail);
+        if (r == 1 && avail) r += uart_read_bytes(UART_NUM_0, chunk + 1, avail > sizeof(chunk) - 1 ? sizeof(chunk) - 1 : avail, 0);
         for (int i = 0; i < r; i++) {
             char c = chunk[i];
             if (c == '\n' || c == '\r') { if (ll) { LINEBUF[ll] = 0; handle_line(LINEBUF); ll = 0; } }
@@ -305,6 +323,7 @@ static void pocket_ui_task(void *arg) {
 static void pocket_start(void) {
     memset(FLEET_BUF, 0, sizeof(FLEET_BUF));
     bl_init();
+    ESP_LOGI(TAG, "POCKET READY | index=%d buckets built in %lld us |", 1 << BL_IDX_BITS, (long long)BL_IDX_US);
     ESP_LOGI(TAG, "POCKET READY | blocklist=%lu domains (40-bit FNV-1a, %lu B flash, mmap=%d) | dns kernel %d rules, http kernel %d rules | clients=%d+%d x 1 B | free=%u B",
         (unsigned long)BL_N, (unsigned long)(BL_N * 5), BL_MMAP, DK_RULES, HK_RULES, DNS_CLIENTS, HTTP_AGENTS, (unsigned)esp_get_free_heap_size());
     esp_log_level_set("*", ESP_LOG_ERROR);                    // keep the serial line clean for the bridge protocol
