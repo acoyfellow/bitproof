@@ -1,0 +1,25 @@
+# bitproof
+
+> Block agent tool calls by what they do, not what they say. A TypeScript guard on named capabilities (read_secret, net_egress, rm_rf, ...) with 8 bytes of history per session. Deny rules are proven with a DPLL SAT solver and compiled to a small WebAssembly guard.
+
+Install: `bun add github:acoyfellow/bitproof` (no npm package, no dependencies; Bun and Cloudflare Workers).
+
+```ts
+import { createGuard } from "bitproof";
+const guard = createGuard({
+  deny: { no_rm_rf: ["rm_rf"] },
+  denyAfter: { no_secret_egress: { first: "read_secret", then: "net_egress" } },
+});
+const v = guard.check(state, ["net_egress"]); // { allow, rule, state }
+```
+
+Workers: `bunx bitproof build policy.json guard.wasm`, then `createGuard(policy, { module: guardWasm })`. Keep state in one Durable Object per agent session.
+
+Measured: ~50 ns per check (Bun); createGuard ~3 ms; demo policy compiles to 63 B wasm, 0/256 wrong at load.
+
+Limits: you map tool calls to capabilities (that is the security boundary). Only deny rules are SAT-proven; denyAfter is JS tested against a reference model. 8 capabilities, 8 calls of history.
+
+## Links
+- Repo: https://github.com/acoyfellow/bitproof
+- Demo Worker source: https://github.com/acoyfellow/bitproof/blob/main/demo/worker.ts
+- Live API: GET /api/policy, GET /api/check?session=<id>&uses=<cap,cap>, GET /api/reset?session=<id>
