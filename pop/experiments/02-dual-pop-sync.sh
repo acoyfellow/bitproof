@@ -9,7 +9,7 @@ curl -s "http://127.0.0.1:8898/adapter?pop=0&dns=7&http=7" >/dev/null
 sleep 0.1
 
 dns_q() {
-  local pop="$1" port=$((5301 + pop)) cl="$2" type="$3" name="$4"
+  local pop="$1"; local port=$((5301 + pop)) cl="$2" type="$3" name="$4"
   local ans
   ans=$(dig @127.0.0.1 -p "$port" +tries=1 +time=3 +subnet="10.0.0.$cl/32" "$name" "$type" +short | head -1)
   local last
@@ -18,7 +18,7 @@ dns_q() {
 }
 
 http_q() {
-  local pop="$1" port=$((8891 + pop)) ag="$2" method="$3" url="$4"
+  local pop="$1"; local port=$((8891 + pop)) ag="$2" method="$3" url="$4"
   local code
   code=$(curl -s -o /dev/null -w '%{http_code}/%{http_connect}' --max-time 8 -x "http://agent${ag}:x@127.0.0.1:${port}" -X "$method" "$url" || true)
   local last

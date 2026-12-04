@@ -347,7 +347,7 @@ static void handle_line(char *l) {
         PING_RTT_US = -1;
         PING_T0 = esp_timer_get_time();
         pop_send_frame(POP_MSG_PING, 0, s, 0);
-        for (int i = 0; i < 100 && PING_GOT_SEQ != s; i++) vTaskDelay(pdMS_TO_TICKS(1));
+        for (int i = 0; i < 20 && PING_GOT_SEQ != s; i++) vTaskDelay(1);
         n = snprintf(out, sizeof(out), "@P %ld %04X %d\n", (long)PING_RTT_US, (unsigned)PEER_ID, (int)PEER_RSSI);
     }
     if (n > 0) reply(out, n);
