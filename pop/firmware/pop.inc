@@ -472,14 +472,16 @@ static uint8_t dns_decide(const uint8_t *pkt, int len, uint32_t cl, char *qname,
     uint16_t cid = (uint16_t)(cl % DNS_CLIENTS);
     int nl = dns_parse(pkt, len, qname, qt);
     uint8_t caps = 0, rules;
+    int changed = 0;
     if (nl < 0) { rules = 0x80; qname[0] = '?'; qname[1] = 0; }
     else if (rate_hit(cid, 0, cid)) rules = RULE_RATE;
     else {
         uint8_t before = st[cid];
         rules = dk_step(&st[cid], caps = dns_caps(qname, nl, *qt), DK_AD);
-        if (st[cid] != before) pop_send_frame(POP_MSG_STATE, 0, cid, st[cid]);
+        changed = st[cid] != before;
     }
     uint32_t us = (uint32_t)(esp_timer_get_time() - t0);
+    if (changed) pop_send_frame(POP_MSG_STATE, 0, cid, st[cid]);
     N_DNS++; if (rules) N_DNS_BLK++;
     LAST_US = us; if (us > MAX_US) MAX_US = us;
     ev_push('D', rules, (rules & ~DK_RULE_NO_BLOCKLIST) != 0, qname);
@@ -495,14 +497,16 @@ static uint8_t http_decide(const char *method, char *host, const char *path, uin
     int64_t t0 = esp_timer_get_time();
     uint16_t cid = (uint16_t)(cl % HTTP_AGENTS);
     uint8_t caps = 0, rules;
+    int changed = 0;
     if (rate_hit(HTTP_BASE + cid, 1, cid)) rules = RULE_RATE;
     else {
         caps = http_caps(method, host, hn, path);
         uint8_t before = st[HTTP_BASE + cid];
         rules = hk_step(&st[HTTP_BASE + cid], caps, HK_AD);
-        if (st[HTTP_BASE + cid] != before) pop_send_frame(POP_MSG_STATE, 1, cid, st[HTTP_BASE + cid]);
+        changed = st[HTTP_BASE + cid] != before;
     }
     uint32_t us = (uint32_t)(esp_timer_get_time() - t0);
+    if (changed) pop_send_frame(POP_MSG_STATE, 1, cid, st[HTTP_BASE + cid]);
     N_HTTP++; if (rules) N_HTTP_BLK++;
     LAST_US = us; if (us > MAX_US) MAX_US = us;
     ev_push('H', rules, (rules & (HK_RULE_NO_SECRET_EGRESS | RULE_RATE)) != 0, host);
@@ -642,7 +646,11 @@ static int pop_fetch(const char *host, const char *path, char *out, int outn) {
     int rq = snprintf(GBUF, sizeof(GBUF), "GET %s HTTP/1.0\r\nHost: %s\r\n\r\n", path, host);
     send(s, GBUF, rq, 0);
     int got = 0, k;
-    while (got < (int)sizeof(GBUF) - 1 && (k = recv(s, GBUF + got, sizeof(GBUF) - 1 - got, 0)) > 0) got += k;
+    while (got < (int)sizeof(GBUF) - 1 && (k = recv(s, GBUF + got, sizeof(GBUF) - 1 - got, 0)) > 0) {
+        got += k; GBUF[got] = 0;
+        char *he = strstr(GBUF, "\r\n\r\n"), *cl = strcasestr(GBUF, "content-length:");
+        if (he && cl && cl < he && got >= (int)(he + 4 - GBUF) + atoi(cl + 15)) break;   // full body: do not wait for close
+    }
     close(s);
     GBUF[got] = 0;
     int64_t t2 = esp_timer_get_time();

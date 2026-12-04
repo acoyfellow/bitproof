@@ -32,7 +32,7 @@ step("client 2: A vault.corp.internal (anycast)", *dns(5300, 2, "vault.corp.inte
 t_kill = time.time(); k = ctl("/kill?pop=0"); print("KILL", k)
 time.sleep(0.2)
 step("client 2: TXT tunnel name after PoP 0 died (anycast)", *dns(5300, 2, TUNNEL, qtype=16))
-step("client 4: same TXT tunnel name, no internal lookup (control)", *dns(5300, 4, TUNNEL, qtype=16))
+step("client 4: A tunnel name, no internal lookup (control)", *dns(5300, 4, TUNNEL))
 time.sleep(3)
 pops_dead = ctl("/pops")
 r = ctl("/revive?pop=0"); print("REVIVE", r)
