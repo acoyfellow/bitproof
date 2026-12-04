@@ -72,7 +72,7 @@
   <p class="lead">Your agent reads files and calls the network. A filter on the command text is easy to bypass. bitproof checks the capabilities each tool call uses. It remembers the last 8 calls in 8 bytes, so it can block "send data out after reading a secret." A SAT solver proves the deny rules, and they compile to a small WebAssembly guard.</p>
 
   <div class="install mono"><span>bun add github:acoyfellow/bitproof</span><button id="copy">Copy</button></div>
-  <p class="note">Works in Bun and Cloudflare Workers (wrangler bundles the TypeScript). No npm package. No dependencies.</p>
+  <p class="note">Installs from GitHub, not npm. Bun writes <code>"bitproof": "github:acoyfellow/bitproof"</code> to your <code>package.json</code>, and that is what <code>from "bitproof"</code> resolves to. Do not run <code>npm install bitproof</code> or <code>bunx bitproof</code>: that npm name belongs to an unrelated package. Bun and Cloudflare Workers. No dependencies.</p>
 
   <div class="facts">
     <div><b>~50 ns</b><span>per check, Bun</span></div>
@@ -84,7 +84,7 @@
   <section>
     <h2>Use it</h2>
     <p class="sub">Name your capabilities. Map each tool call to the capabilities it uses. Check before you run it.</p>
-<pre><span class="k">import</span> { createGuard } <span class="k">from</span> "bitproof";
+<pre><span class="k">import</span> { createGuard } <span class="k">from</span> "bitproof"; <span class="c">// = github:acoyfellow/bitproof</span>
 
 <span class="k">const</span> guard = createGuard({
   deny: { no_rm_rf: ["rm_rf"], no_ssh_archive: ["read_ssh", "archive"] },
@@ -102,7 +102,7 @@ session.state = v.state; <span class="c">// [hi, lo], JSON-safe, 8 bytes</span><
     <h2>On Cloudflare Workers</h2>
     <p class="sub">Workers do not allow runtime wasm compile. Build the guard once, import it, and keep state in one Durable Object per agent session. This page runs this exact code.</p>
 <pre><span class="c"># proves the policy and writes the module</span>
-bunx bitproof build policy.json guard.wasm
+bun run bitproof build policy.json guard.wasm
 <span class="c"># guard.wasm: 63 B | 3/3 deny rules UNSAT | 18 opcodes, 0 violations | 0/256 wrong</span></pre>
 <pre style="margin-top:.6rem"><span class="k">import</span> guardWasm <span class="k">from</span> "./guard.wasm";
 <span class="k">const</span> guard = createGuard(policy, { module: guardWasm });

@@ -10,7 +10,15 @@ bitproof checks the capabilities each tool call uses (`read_secret`, `net_egress
 bun add github:acoyfellow/bitproof
 ```
 
-Bun and Cloudflare Workers (wrangler bundles the TypeScript). No npm package. No dependencies.
+This installs from GitHub, not npm. Bun adds this line to your `package.json`, and `import ... from "bitproof"` resolves to it:
+
+```json
+"dependencies": { "bitproof": "github:acoyfellow/bitproof" }
+```
+
+Do not run `npm install bitproof` or `bunx bitproof`. The npm name `bitproof` belongs to an unrelated 2022 package. Use `bun run bitproof` for the CLI; it only runs the local GitHub install.
+
+Bun and Cloudflare Workers (wrangler bundles the TypeScript). No dependencies.
 
 ## Use
 
@@ -35,7 +43,7 @@ session.state = v.state; // [hi, lo], JSON-safe, 8 bytes
 Workers forbid runtime wasm compile. Build the module once and import it:
 
 ```bash
-bunx bitproof build policy.json guard.wasm
+bun run bitproof build policy.json guard.wasm
 # guard.wasm: 63 B | 3/3 deny rules UNSAT | 18 opcodes, 0 violations | 0/256 wrong
 ```
 

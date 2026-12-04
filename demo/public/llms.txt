@@ -2,7 +2,7 @@
 
 > Block agent tool calls by what they do, not what they say. A TypeScript guard on named capabilities (read_secret, net_egress, rm_rf, ...) with 8 bytes of history per session. Deny rules are proven with a DPLL SAT solver and compiled to a small WebAssembly guard.
 
-Install: `bun add github:acoyfellow/bitproof` (no npm package, no dependencies; Bun and Cloudflare Workers).
+Install: `bun add github:acoyfellow/bitproof`. This is a GitHub dependency, not npm: package.json gets `"bitproof": "github:acoyfellow/bitproof"`, and `from "bitproof"` resolves to it. Never `npm install bitproof` or `bunx bitproof`: the npm name belongs to an unrelated package. CLI: `bun run bitproof` (local install only).
 
 ```ts
 import { createGuard } from "bitproof";
@@ -13,7 +13,7 @@ const guard = createGuard({
 const v = guard.check(state, ["net_egress"]); // { allow, rule, state }
 ```
 
-Workers: `bunx bitproof build policy.json guard.wasm`, then `createGuard(policy, { module: guardWasm })`. Keep state in one Durable Object per agent session.
+Workers: `bun run bitproof build policy.json guard.wasm`, then `createGuard(policy, { module: guardWasm })`. Keep state in one Durable Object per agent session.
 
 Measured: ~50 ns per check (Bun); createGuard ~3 ms; demo policy compiles to 63 B wasm, 0/256 wrong at load.
 
