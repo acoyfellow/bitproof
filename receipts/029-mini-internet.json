@@ -1,0 +1,119 @@
+{
+  "id": "029-mini-internet",
+  "experiment": "pop",
+  "timestamp": "2026-12-04T07:30:00Z",
+  "verdict": "proven",
+  "intent": "A mini-internet on two $15 sticks. Each PoP runs its own Wi-Fi, DHCP, DNS (.pop zone + 454k blocklist + sequence kernel), web origin, and announces its routes over an ESP-NOW backbone. PoP 0 joins PoP 1's network as a client and browses over real IP.",
+  "execution": {
+    "device": "2x M5StickC Plus (ESP32-PICO-D4, 4 MB flash, 0 PSRAM, 160 MHz): PoP 0 id=4D04, PoP 1 id=0BB8, firmware pop/firmware/pop.inc @ a722b4a, bridge on MacBook Air M4",
+    "command": "python3 pop/experiments/05-mini-internet.py"
+  },
+  "observed": {
+    "networks": {
+      "4D04": "Wi-Fi pop-4d04, 10.77.4.1/24",
+      "0BB8": "Wi-Fi pop-0bb8, 10.77.184.1/24"
+    },
+    "routeTables": {
+      "4D04": [
+        "4d04.pop",
+        "hello.pop",
+        "shop.pop (own)",
+        "0bb8.pop",
+        "hello.pop",
+        "docs.pop (from 0BB8)"
+      ],
+      "0BB8": [
+        "0bb8.pop",
+        "hello.pop",
+        "docs.pop (own)",
+        "4d04.pop",
+        "hello.pop",
+        "shop.pop (from 4D04)"
+      ]
+    },
+    "join": "PoP 0 joined pop-0bb8 in 1,028 ms, DHCP 10.77.184.2, gateway/DNS 10.77.184.1",
+    "fetches": [
+      [
+        "docs.pop",
+        "200 'pop 0bb8 served docs.pop'",
+        "dns 19.7 ms, http 258 ms"
+      ],
+      [
+        "0bb8.pop",
+        "200 'pop 0bb8 served 0bb8.pop'",
+        "dns 12.1 ms, http 220 ms"
+      ],
+      [
+        "hello.pop (anycast: both PoPs announce it)",
+        "200 'pop 0bb8 served hello.pop' (nearest PoP answers)",
+        "dns 8.2 ms, http 233 ms"
+      ],
+      [
+        "ads.doubleclick.net",
+        "0.0.0.0 (blocklist)",
+        "dns 5.8 ms"
+      ],
+      [
+        "github.com",
+        "NXDOMAIN (offline internet, no upstream)",
+        "dns 5.7 ms"
+      ],
+      [
+        "tunnel-shaped name, no prior internal lookup",
+        "NXDOMAIN (allowed, not in zone)",
+        ""
+      ],
+      [
+        "vault.corp.internal then tunnel-shaped name",
+        "0.0.0.0 (sequence kernel blocked it)",
+        "dns 5.1 ms"
+      ],
+      [
+        "docs.pop after PoP 1 withdraws the route",
+        "NXDOMAIN",
+        ""
+      ],
+      [
+        "docs.pop after re-announce",
+        "200",
+        "dns 11.2 ms, http 99 ms"
+      ]
+    ],
+    "regression026OnSameBuild": {
+      "espnowRttP50Us": 2347,
+      "crossPopDnsBlock": true,
+      "crossPopEgress403": true,
+      "adapterPush": true,
+      "sha256_16": "1b352fa91bd9d333"
+    },
+    "freeHeapBytes": {
+      "4D04": 82364,
+      "0BB8": 83048
+    },
+    "serial": [
+      "POP READY | id=4D04 espnow=1 ap=pop-4d04 | index=1024 buckets in 341316 us | blocklist=454305 domains (2271525 B, mmap=1) | clients=25000+25000 x 1 B + rate 50000 B | free=101644 B",
+      "POP READY | id=0BB8 espnow=1 ap=pop-0bb8 | index=1024 buckets in 341316 us | blocklist=454305 domains (2271525 B, mmap=1) | clients=25000+25000 x 1 B + rate 50000 B | free=101844 B"
+    ],
+    "outputSha256_16": "15b3f98ba5dcc643"
+  },
+  "projected": [
+    "A phone joined to pop-0bb8 can open http://hello.pop/ (DHCP hands out the stick as DNS)",
+    "More sticks = more networks; the ESP-NOW backbone carries routes, state and bans between them"
+  ],
+  "realized": [
+    "Two $15 chips form a closed internet: own networks, DHCP, authoritative DNS with a .pop TLD, web origins, route announce/withdraw, anycast name, firewall + sequence-aware DNS security on every query"
+  ],
+  "constraintCleared": "Wi-Fi AP+STA, DHCP, DNS server, HTTP origin, ESP-NOW backbone, 454k-domain blocklist and 100 KB of client state on one ESP32 with 82 KB heap left",
+  "limits": [
+    "No upstream: names outside .pop are NXDOMAIN (offline by design)",
+    "PoP-to-PoP IP traffic needs one PoP to join the other's Wi-Fi as a client; ESP-NOW carries control, not packets",
+    "Open Wi-Fi, unauthenticated route announcements: anyone in radio range can announce a .pop name",
+    "Web origins serve one generated status page; HTTP time is TCP over Wi-Fi + esp_http_server (99-258 ms)"
+  ],
+  "cost": {
+    "bytes": 2271525,
+    "latencyUs": 5100,
+    "freeHeapBytes": 82364
+  },
+  "sha256": "615183fe0ac341e2"
+}

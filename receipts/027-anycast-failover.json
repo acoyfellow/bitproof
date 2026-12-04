@@ -1,0 +1,76 @@
+{
+  "id": "027-anycast-failover",
+  "experiment": "pop",
+  "timestamp": "2026-12-04T07:30:00Z",
+  "verdict": "proven",
+  "intent": "Anycast front door over two ESP32 PoPs. Power one PoP off in the middle of an attack and under load. The attack must still be blocked on the survivor, no query may be lost, and the dead PoP must rejoin with its state.",
+  "execution": {
+    "device": "2x M5StickC Plus (ESP32-PICO-D4, 4 MB flash, 0 PSRAM, 160 MHz): PoP 0 id=4D04, PoP 1 id=0BB8, firmware pop/firmware/pop.inc @ a722b4a, bridge on MacBook Air M4",
+    "command": "python3 pop/tools/bridge.py && python3 pop/experiments/03-anycast-failover.py"
+  },
+  "observed": {
+    "kill": "bridge holds RTS high: EN low, the chip is held in reset (off) for ~3 s",
+    "load": {
+      "clients": 60,
+      "sent": 629,
+      "answered": 629,
+      "lost": 0,
+      "p50ms": 16.5,
+      "p99ms": 26.7,
+      "maxms": 39.7,
+      "servedBy": {
+        "4D04": 166,
+        "0BB8": 463
+      }
+    },
+    "steps": [
+      [
+        "client 2: A vault.corp.internal (anycast -> PoP 0 4D04)",
+        "allowed, state broadcast"
+      ],
+      [
+        "PoP 0 powered off",
+        "anycast marks 4D04 down"
+      ],
+      [
+        "client 2: TXT tunnel name (anycast -> PoP 1 0BB8)",
+        "BLOCK no_internal_then_tunnel,no_tunnel_then_txt"
+      ],
+      [
+        "client 4: A tunnel name, no internal lookup (control, PoP 1)",
+        "allow"
+      ],
+      [
+        "PoP 0 released",
+        "boots and answers in 1.65 s, broadcasts HELLO; PoP 1 sends BULK state (2 entries)"
+      ],
+      [
+        "client 2: A tunnel name (anycast -> revived PoP 0 4D04)",
+        "BLOCK no_internal_then_tunnel (state came back over ESP-NOW)"
+      ]
+    ],
+    "resync": {
+      "pop1BulkTx": 2,
+      "pop0BulkRx": 2
+    },
+    "outputSha256_16": "8b323c8ed65724dc"
+  },
+  "projected": [
+    "Same pattern for N PoPs: any PoP can die; state lives on its peers and flows back on HELLO"
+  ],
+  "realized": [
+    "A PoP was powered off mid-attack: 0 of 629 queries lost, exfil still blocked on the survivor, revived PoP resynced and blocked on its own"
+  ],
+  "constraintCleared": "Stateful failover and anti-entropy between two $15 chips, no database, no router",
+  "limits": [
+    "The anycast front door runs on the host bridge (client affinity + health check); real anycast is BGP",
+    "Resync sends only kernel state bytes, not rate/ban bytes",
+    "Only 2 state bytes were live at kill time; bulk resync of a full 50,000-entry table was not timed"
+  ],
+  "cost": {
+    "bytes": 3,
+    "latencyUs": 39700,
+    "freeHeapBytes": 84268
+  },
+  "sha256": "e43d06091562c05e"
+}

@@ -1,0 +1,42 @@
+{
+  "id": "028-rate-limit-global-ban",
+  "experiment": "pop",
+  "timestamp": "2026-12-04T07:30:00Z",
+  "verdict": "proven",
+  "intent": "Per-client rate limit in 1 byte (second nibble + count nibble). A client that floods one PoP is banned on every PoP over ESP-NOW. Bystanders are unaffected. Bans expire.",
+  "execution": {
+    "device": "2x M5StickC Plus (ESP32-PICO-D4, 4 MB flash, 0 PSRAM, 160 MHz): PoP 0 id=4D04, PoP 1 id=0BB8, firmware pop/firmware/pop.inc @ a722b4a, bridge on MacBook Air M4",
+    "command": "python3 pop/experiments/04-rate-limit-ban.py"
+  },
+  "observed": {
+    "limitPerSecond": 10,
+    "banSeconds": 8,
+    "stateBytesPerClient": 1,
+    "dnsFloodPoP0": "25 queries from client 10.0.0.50: 10 NOERROR then 15 REFUSED (first refused = request 11)",
+    "sameClientOnPoP1": "REFUSED (BAN frame over ESP-NOW)",
+    "bystanderOnPoP1": "NOERROR",
+    "sameClientOnPoP1After9s": "NOERROR",
+    "httpFloodPoP1": "16 requests from agent9: 10 pass (502 from dead upstream), then 6 x 429",
+    "sameAgentOnPoP0": "429",
+    "otherAgentOnPoP0": "502 (passed the firewall)",
+    "outputSha256_16": "5455aa37c5acc359"
+  },
+  "projected": [
+    "A global WAF rate limit across PoPs without a counter service: 1 B per client, 12 B per ban"
+  ],
+  "realized": [
+    "Flood on PoP 0 -> ban on PoP 0 and PoP 1 within one radio frame; bystander and other agents unaffected; ban expired at 8 s"
+  ],
+  "constraintCleared": "Global rate limiting + ban in 1 B per client on $15 chips",
+  "limits": [
+    "Windows are 1-second buckets (not sliding); max limit 14/s per client in a 4-bit counter",
+    "Counts are per PoP; only the ban is global",
+    "Ban expiry uses a 16-second wrap clock per PoP (clocks are not synced)"
+  ],
+  "cost": {
+    "bytes": 1,
+    "latencyUs": 300,
+    "freeHeapBytes": 82000
+  },
+  "sha256": "7c270059ec2ca08b"
+}
