@@ -27,14 +27,13 @@ export default {
       const mask = Number(url.searchParams.get("mask") ?? 0) & 0xffff;
       const slot = Math.abs(Number(url.searchParams.get("slot") ?? 0)) % SLOTS;
       if (url.searchParams.has("reset")) { hi[slot] = 0; lo[slot] = 0; }
-      const t0 = performance.now();
       const nh = (hi[slot] << 8) | (lo[slot] >>> 24);
       const nl = (lo[slot] << 8) | (mask & 0xff);
       const wasmBlock = guard(mask);
       const tempBlock = temporalBlock(nh, nl);
       const block = wasmBlock | tempBlock;
       if (!block) { hi[slot] = nh; lo[slot] = nl; }
-      return Response.json({ runtime: "workerd", colo: request.cf?.colo ?? null, mask, slot, wasmBlock, tempBlock, block, decisionMs: performance.now() - t0 });
+      return Response.json({ runtime: "workerd", colo: request.cf?.colo ?? null, mask, slot, wasmBlock, tempBlock, block});
     }
     return env.ASSETS.fetch(request);
   },
