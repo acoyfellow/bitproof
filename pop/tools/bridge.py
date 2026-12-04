@@ -51,7 +51,24 @@ class Stick:
                 return
         raise SystemExit(f"stick {self.port} did not answer")
 
+    def reopen(self):
+        """USB re-enumeration leaves a dead handle (Errno 6). Reopen the same port without toggling EN."""
+        try: self.p.close()
+        except Exception: pass
+        try:
+            self.p.dtr, self.p.rts = False, False
+            self.p.open(); self.buf = b""; print(f"pop[{self.idx}] reopened {self.port}", flush=True)
+        except Exception as e:
+            print(f"pop[{self.idx}] reopen failed: {e}", flush=True)
+
     def raw(self, line, prefix, timeout=1.0):
+        try:
+            return self._raw(line, prefix, timeout)
+        except (OSError, serial.SerialException):
+            with self.lock: self.reopen()
+            return None
+
+    def _raw(self, line, prefix, timeout=1.0):
         with self.lock:
             self.p.write((line + "\n").encode())
             end = time.time() + timeout
