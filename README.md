@@ -4,6 +4,8 @@ Block agent tool calls by what they do, not what they say.
 
 bitproof checks the capabilities each tool call uses (`read_secret`, `net_egress`, `rm_rf`, ...). It keeps the last 8 calls in 8 bytes, so it can block "send data out after reading a secret." A DPLL SAT solver proves the deny rules, and they compile to a small WebAssembly guard. Live demo: https://bitproof.customer0.dev
 
+**Hardware track:** [`pop/`](pop/) runs the same idea as a Cloudflare-style PoP on a $15 ESP32: DNS, egress firewall, rate limit, 1 B per client, two sticks syncing over radio. Receipts 024-029.
+
 ## Install
 
 ```bash

@@ -54,15 +54,27 @@ Serial protocol (bridge <-> stick, 115200): `D` dns decide, `H` http decide, `A`
 
 ## Run
 
+Hardware: 1 or 2 M5StickC Plus on USB. Host: macOS or Linux with ESP-IDF 5.4.1.
+
 ```bash
-# Flash app only (~55s per stick) or app + blocklist (~4m per stick):
-bash pop/tools/flash.sh
-bash pop/tools/flash.sh ~/pocket/blocklist.bin
+bash pop/tools/flash.sh ~/pocket/blocklist.bin   # first time: app + blocklist (~4 min per stick)
+bash pop/tools/flash.sh                          # later: app only (~55 s per stick)
+python3 pop/tools/bridge.py                      # auto-detects 1 or 2 sticks
+workerd serve pop/worker/config.capnp            # optional: local Worker origin for *.pop on :8787
 
-# Start the bridge (auto-detects 1 or 2 sticks):
-python3 pop/tools/bridge.py
-
-# Single-PoP or Dual-PoP scenarios:
-bash pop/experiments/01-single-pop.sh
-bash pop/experiments/02-dual-pop-sync.sh
+bash    pop/experiments/01-single-pop.sh         # 024, 025
+bash    pop/experiments/02-dual-pop-sync.sh      # 026
+python3 pop/experiments/03-anycast-failover.py   # 027
+python3 pop/experiments/04-rate-limit-ban.py     # 028
+python3 pop/experiments/05-mini-internet.py      # 029
 ```
+
+Phone: join Wi-Fi `pop-xxxx`. The captive portal opens `http://hello.pop/`.
+
+## Limits
+
+- Firmware builds inside the `nano-worker-esp32` ESP-IDF project (LCD driver, CMake). `pop/firmware/` holds the PoP parts only. A clone-and-build project is not in this repo yet.
+- Open Wi-Fi. ESP-NOW frames and route announcements are not signed.
+- No upstream: names outside `.pop` are NXDOMAIN.
+- Anycast and failover run in the host bridge, not in BGP.
+- Tested with two sticks side by side on one desk.

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Receipt 028: rate limit + global ban in 1 B per client. Flood PoP 0 -> banned on PoP 0 AND PoP 1 (ESP-NOW BAN frame).
 Other clients unaffected. Ban expires after 8 s."""
-import json, time, subprocess
+import json, os, time, subprocess
 from _pop import ctl, cmd, dns, RC
 
 ctl("/reset"); cmd(0, "L 10"); cmd(1, "L 10")
-names = [l.strip() for l in open("/Users/jordan/pocket/blocklist.names")][:200]
+names = [l.strip() for l in open(os.path.expanduser(os.environ.get("POP_NAMES", "~/pocket/blocklist.names")))][:200]
 flood = [dns(5301, 50, names[i])[0] for i in range(25)]
 first_refused = next((i for i, rc in enumerate(flood) if rc == 5), None)
 t_ban = time.time()

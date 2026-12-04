@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Receipt 027: anycast front door over 2 PoPs. Kill PoP 0 (chip held in reset) mid-attack and under load.
 The attack chain started on PoP 0 is finished on PoP 1 and still blocked. PoP 0 boots, resyncs state from PoP 1."""
-import json, threading, time
+import json, os, threading, time
 from _pop import ctl, dns, last_log, RC, TUNNEL
 
 ctl("/reset"); ctl("/adapter?pop=0&dns=7&http=7"); ctl("/cmd?pop=0&line=L%2014"); ctl("/cmd?pop=1&line=L%2014")
-names = [l.strip() for l in open("/Users/jordan/pocket/blocklist.names")][:4000:7]
+names = [l.strip() for l in open(os.path.expanduser(os.environ.get("POP_NAMES", "~/pocket/blocklist.names")))][:4000:7]
 stop, sent, answered, lat, served = threading.Event(), [0], [0], [], {}
 
 def load():
