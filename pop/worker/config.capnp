@@ -7,5 +7,5 @@ const config :Workerd.Config = (
 
 const popWorker :Workerd.Worker = (
   modules = [ (name = "worker", esModule = embed "worker.js") ],
-  compatibilityDate = "2026-03-01",
+  compatibilityDate = "2025-08-01",
 );
