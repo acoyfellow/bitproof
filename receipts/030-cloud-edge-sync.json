@@ -1,0 +1,131 @@
+{
+  "id": "030-cloud-edge-sync",
+  "experiment": "pop",
+  "timestamp": "2026-12-04T19:05:00Z",
+  "verdict": "proven",
+  "intent": "One policy on a Cloudflare edge and on $15 edges, with one shared state. pop/cloud runs the same PoP as the sticks in one Worker + one Durable Object (DoH, agent egress proxy, 1 B kernel state + 1 B rate byte per client). The bridge syncs stick and cloud state and bans. An attack that starts on one kind of edge is blocked on the other, and a ban on one is a ban on all.",
+  "execution": {
+    "device": "Cloudflare Worker bitproof-pop + DO Edge on pop.customer0.dev; 2x M5StickC Plus (PoP 0 4D04, PoP 1 0BB8, firmware pop/firmware/pop.inc @ 3d91f76) + bridge on MacBook Air M4 (POP_CLOUD=https://pop.customer0.dev)",
+    "command": "python3 pop/experiments/06-cloud-edge-sync.py"
+  },
+  "observed": {
+    "bridgeSync": {
+      "rounds": 134,
+      "errors": 0,
+      "lastRttMs": 129.9
+    },
+    "1_stickToCloud_dns": {
+      "client": 22287,
+      "stick_A_vault.corp.internal": "NXDOMAIN",
+      "syncMs": 435,
+      "cloud_A_tunnel_same_client": {
+        "rcode": "NOERROR",
+        "why": "no_internal_then_tunnel",
+        "ms": 144
+      },
+      "cloud_A_tunnel_control": {
+        "rcode": "NOERROR",
+        "why": "",
+        "ms": 227
+      }
+    },
+    "2_cloudToStick_http": {
+      "agent": 127,
+      "cloud_GET_.env": {
+        "status": 200,
+        "why": ""
+      },
+      "syncMs": 108,
+      "pop0_POST_same_agent": "403",
+      "pop1_POST_same_agent": "403",
+      "pop1_POST_control": "502"
+    },
+    "3_banStickToCloud": {
+      "client": 22289,
+      "stickFlood": "10x NXDOMAIN, then 10x REFUSED",
+      "firstRefused": 10,
+      "cloudRefusedAfterMs": 138,
+      "cloud_control": {
+        "rcode": "NOERROR",
+        "why": "",
+        "ms": 158
+      }
+    },
+    "4_banCloudToStick": {
+      "client": 22291,
+      "cloudFlood": {
+        "NOERROR": 10,
+        "REFUSED": 8
+      },
+      "bridgeAppliedMs": 201,
+      "pop1_same_client": "REFUSED",
+      "pop0_same_client": "REFUSED",
+      "pop1_control": "NXDOMAIN"
+    },
+    "sticks": {
+      "4D04": {
+        "bans": "1",
+        "syncRx": "0",
+        "dns": "22",
+        "http": "1",
+        "freeHeap": "84164"
+      },
+      "0BB8": {
+        "bans": "0",
+        "syncRx": "6",
+        "dns": "8",
+        "http": "2",
+        "freeHeap": "82988"
+      }
+    },
+    "cloudState": {
+      "dns": 22,
+      "dnsBlocked": 10,
+      "http": 1,
+      "httpBlocked": 0,
+      "bans": 2,
+      "trackedClients": 3,
+      "stateBytes": 100000,
+      "edges": [
+        {
+          "edge": "air",
+          "pushed": 2,
+          "pulled": 4
+        }
+      ]
+    },
+    "bridge": {
+      "pushed": 2,
+      "pulled": 4,
+      "rounds": 141,
+      "errors": 0,
+      "lastRttMs": 152.0
+    },
+    "kernelParity": "pop/cloud/kernels.gen.ts == pop/firmware/{dk,hk}_kernel.h byte for byte (test/pop-cloud.test.ts); proof 8 adapters, DNS 68,419,584 + HTTP 524,288 transitions, 0 mismatches",
+    "blocklistParity": "same file: 2,271,541 B, 454,305 hashes, sha256 1d6c8abf24b15e95 (release pop-blocklist-v1); Worker index 4 ms, 0.5 us/lookup (bun)",
+    "worker": "bitproof-pop version f1b3cc39 on pop.customer0.dev, bundle 2,247 KiB (2,057 KiB gzip)"
+  },
+  "projected": [
+    "N bridges (one per site) share one cloud state: an agent seen at site A is checked at site B and in the cloud",
+    "The same /sync contract can feed Gateway or WAF lists instead of a demo DO"
+  ],
+  "realized": [
+    "Same kernel bytes and blocklist on an ESP32 and a Worker",
+    "Sequence state crosses edge types both ways: DNS stick->cloud blocked no_internal_then_tunnel, HTTP cloud->stick blocked no_secret_egress on both sticks",
+    "Bans cross edge types both ways in 138-201 ms; controls unaffected"
+  ],
+  "constraintCleared": "Shared sequence state and bans between a Cloudflare Worker and two ESP32s, at 1 B per client per kernel, with sync in 108-435 ms over a 130-150 ms poll",
+  "limits": [
+    "One DO in one region holds all cloud state; no sharding",
+    "Sync is a 200 ms HTTP poll from one bridge, not push; last write wins",
+    "/sync and /reset have no auth (demo); ESP-NOW frames are unsigned",
+    "Cloud kernel tables are proven; the TS classifier port is tested against firmware results, not proven",
+    "Blocked DNS A answers are 0.0.0.0 (NOERROR), other types NXDOMAIN; rate limit is REFUSED"
+  ],
+  "cost": {
+    "bytes": 100000,
+    "latencyUs": 435000,
+    "freeHeapBytes": 82988
+  },
+  "sha256": "757795146dc85459"
+}

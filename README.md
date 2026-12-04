@@ -4,7 +4,7 @@ Block agent tool calls by what they do, not what they say.
 
 bitproof checks the capabilities each tool call uses (`read_secret`, `net_egress`, `rm_rf`, ...). It keeps the last 8 calls in 8 bytes, so it can block "send data out after reading a secret." A DPLL SAT solver proves the deny rules, and they compile to a small WebAssembly guard. Live demo: https://bitproof.customer0.dev
 
-**Hardware track:** [`pop/`](pop/) runs the same idea as a Cloudflare-style PoP on a $15 ESP32: DNS, egress firewall, rate limit, 1 B per client, two sticks syncing over radio. Receipts 024-029.
+**Hardware track:** [`pop/`](pop/) runs the same idea as a Cloudflare-style PoP on a $15 ESP32: DNS, egress firewall, rate limit, 1 B per client, two sticks syncing over radio, and the same PoP as a Worker on [pop.customer0.dev](https://pop.customer0.dev) sharing one state with the sticks. Receipts 024-030.
 
 ## Install
 
@@ -101,6 +101,7 @@ Boolean/ternary micro-model (<=8,272 B, 0 multiplies)
 | [`027-anycast-failover.json`](receipts/027-anycast-failover.json) | `proven` | **PoP powered off mid-attack:** 0/629 queries lost, exfil chain started on PoP 0 still blocked on PoP 1; PoP 0 boots in 1.65 s and pulls its state back over ESP-NOW |
 | [`028-rate-limit-global-ban.json`](receipts/028-rate-limit-global-ban.json) | `proven` | **Global rate limit in 1 B/client:** flood PoP 0 -> request 11 refused, banned on PoP 1 too (one 12 B radio frame), bystanders fine, ban expires at 8 s. DNS REFUSED, HTTP 429 |
 | [`029-mini-internet.json`](receipts/029-mini-internet.json) | `proven` | **A mini-internet on two $15 sticks:** own Wi-Fi, DHCP, `.pop` DNS, web origins, route announce/withdraw over ESP-NOW, anycast `hello.pop`. PoP 0 joins PoP 1 and browses `docs.pop` (200); ads -> `0.0.0.0`; DNS exfil blocked |
+| [`030-cloud-edge-sync.json`](receipts/030-cloud-edge-sync.json) | `proven` | **Cloud edge + $15 edge, one state:** same kernels and blocklist in a Worker + DO. Tunnel blocked in the cloud after the stick saw the internal name; POST blocked on both sticks after the cloud saw `.env`; bans cross both ways in 138-201 ms |
 
 ## 5. What this deliberately does NOT do
 - Does **not** run arbitrary JavaScript Workers on 0-PSRAM microcontrollers (proven disproved in `001`; `004` uses ahead-of-time WebAssembly instead).

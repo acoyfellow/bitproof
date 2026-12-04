@@ -2,6 +2,7 @@
 
 One firmware for 1 or 2 M5StickC Plus sticks (ESP32-PICO-D4, 4 MB flash, 520 KB RAM, 0 PSRAM, 160 MHz).
 Two sticks make a mini-internet: own networks, own DNS, own sites, one radio backbone.
+The same PoP also runs as one Cloudflare Worker ([`cloud/`](cloud/), live at [pop.customer0.dev](https://pop.customer0.dev)). Sticks and cloud share one state.
 
 | # | experiment | receipt | result |
 |---|---|---|---|
@@ -10,6 +11,23 @@ Two sticks make a mini-internet: own networks, own DNS, own sites, one radio bac
 | 03 | anycast failover | 027 | PoP powered off mid-attack: 0/629 lost, still blocked, state resyncs on boot |
 | 04 | rate limit + global ban | 028 | 1 B/client; flood one PoP, banned on both; expires at 8 s |
 | 05 | mini-internet | 029 | `.pop` DNS, web origins, route announce/withdraw, PoP 0 browses PoP 1 |
+| 06 | cloud edge + $15 edge | 030 | one policy, one state: attack starts on a stick, blocked in the Worker (and back); bans cross in 138-201 ms |
+
+## Cloud PoP (`cloud/`)
+
+One Worker + one Durable Object. Same kernel bytes (generated from `firmware/policies`, checked against `firmware/*_kernel.h`), same blocklist file, same 1 B per client.
+
+- `GET|POST /dns-query`: DoH (RFC 8484). Blocklist + DNS kernel + rate limit, then 1.1.1.1. Client = EDNS client subnet, else the caller IP.
+- `/fetch?url=`: agent egress proxy. Agent = `x-agent` header or Basic auth user. 403 on a rule, 429 on rate limit.
+- `POST /sync`: an edge pushes its state changes and bans and pulls the others'. The bridge runs it every 200 ms when `POP_CLOUD` is set.
+- `GET /state`: counters, edges, last decisions. `/` shows them live.
+
+```bash
+bun pop/cloud/gen.ts                 # regenerate kernels.gen.ts from the policies
+bash pop/cloud/deploy.sh             # fetches blocklist release pop-blocklist-v1, checks sha, wrangler deploy
+POP_CLOUD=https://pop.customer0.dev python3 pop/tools/bridge.py
+python3 pop/experiments/06-cloud-edge-sync.py    # 030
+```
 
 ## What runs on each stick
 
@@ -46,11 +64,17 @@ pop/
     03-anycast-failover.py    # receipt 027
     04-rate-limit-ban.py      # receipt 028
     05-mini-internet.py       # receipt 029
+    06-cloud-edge-sync.py     # receipt 030
+  cloud/
+    worker.ts          # Worker + DO Edge: /dns-query /fetch /sync /state
+    pop.ts             # TS port of the stick: fnv40, blocklist, dns/http caps, kernel step, rate byte
+    kernels.gen.ts     # generated kernel tables
+    index.html         # live page
 ```
 
 Serial protocol (bridge <-> stick, 115200): `D` dns decide, `H` http decide, `A` adapter (pushed to all), `S` stats,
 `R [1]` reset (1 = all PoPs), `P` radio ping, `L n` rate limit, `N name` host+announce, `W name` withdraw, `T` routes,
-`J ssid` join a peer, `G host [path]` fetch.
+`J ssid` join a peer, `G host [path]` fetch, `U kind client val` set state from another edge, `B kind client` ban from another edge (both relayed over ESP-NOW).
 
 ## Run
 
@@ -78,3 +102,4 @@ Phone: join Wi-Fi `pop-xxxx`. The captive portal opens `http://hello.pop/`.
 - No upstream: names outside `.pop` are NXDOMAIN.
 - Anycast and failover run in the host bridge, not in BGP.
 - Tested with two sticks side by side on one desk.
+- Cloud: one DO in one region holds all state. Sync is a poll from one bridge, last write wins. `/sync` and `/reset` have no auth.
