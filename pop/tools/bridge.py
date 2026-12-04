@@ -154,10 +154,31 @@ class Cloud:
             live[0].raw(f"B {k} {c}", "@B", timeout=0.5)
         self.stats["applied"] = (self.stats["applied"] + [{"t": time.time(), **ev}])[-20:]
 
+    def screens(self):
+        """Mirror of each stick's LCD: event ring (E) + counters (S). Sent every round; ~1.5 KB."""
+        out = {}
+        for st in STICKS:
+            if st.killed or not st.alive:
+                out[st.pop_id] = {"alive": False}; continue
+            e = st.raw("E", "@E", timeout=0.4)
+            if not e or len(e) < 6: continue
+            ev = []
+            for item in (e[6].split("|") if len(e) > 6 else []):
+                if len(item) >= 4: ev.append([item[0], int(item[1:3], 16), int(item[3]), item[4:].replace("~", " ")])
+            now = time.time()
+            if now - self.stat_at.get(st.pop_id, 0) > 1.0:
+                self.stat_cache[st.pop_id] = {k: v for k, v in st.stats().items() if k not in ("_", "port")}
+                self.stat_at[st.pop_id] = now
+            out[st.pop_id] = {"alive": True, "head": int(e[1]), "us": int(e[2]), "bat": int(e[3]), "ds": e[4], "hs": e[5], "ev": ev, "stats": self.stat_cache.get(st.pop_id, {})}
+        return out
+
     def loop(self):
+        self.stat_cache, self.stat_at = {}, {}
         while self.base:
             with self.lock: push, self.out = self.out[:200], self.out[200:]
-            body = json.dumps({"edge": self.edge, "since": self.since, "push": push}).encode()
+            try: scr = self.screens()
+            except Exception as e: scr = {}; self.stats["lastError"] = "screens: " + str(e)[:100]
+            body = json.dumps({"edge": self.edge, "since": self.since, "push": push, "screens": scr}).encode()
             t0 = time.perf_counter()
             try:
                 req = urllib.request.Request(self.base + "/sync", body, {"content-type": "application/json", "user-agent": "bitproof-pop-bridge"})
@@ -173,7 +194,7 @@ class Cloud:
                 self.stats["errors"] += 1; self.stats["lastError"] = str(e)[:120]
                 with self.lock: self.out = push + self.out
                 time.sleep(1)
-            time.sleep(0.2)
+            time.sleep(0.1)
 
 
 CLOUD = Cloud(os.environ.get("POP_CLOUD", ""), os.environ.get("POP_EDGE", "air"))

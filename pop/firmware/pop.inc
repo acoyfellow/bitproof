@@ -171,6 +171,20 @@ static pop_ev_t EV[10];
 static volatile uint32_t EV_HEAD = 0;
 static volatile int UI_DIRTY = 1;
 
+// 135 columns: column x = freshest kernel state among clients with id % 135 == x (0 = idle)
+static uint8_t STRIP[2][135];
+static void pop_fold(void) {
+    const uint8_t *st = (const uint8_t *)FLEET_BUF;
+    for (int k = 0; k < 2; k++) {
+        uint8_t *o = STRIP[k]; memset(o, 0, 135);
+        const uint8_t *b = st + (k ? HTTP_BASE : 0);
+        for (int i = 0, x = 0; i < DNS_CLIENTS; i++, x = (x == 134 ? 0 : x + 1)) {
+            int a = b[i] % 9;
+            if (a && (!o[x] || a < o[x])) o[x] = a;
+        }
+    }
+}
+
 static void ev_push(char kind, uint8_t rules, uint8_t temporal, const char *name) {
     pop_ev_t *e = &EV[EV_HEAD % 10];
     e->kind = kind; e->rules = rules; e->temporal = temporal;
@@ -695,7 +709,7 @@ static inline int hexval(char c) {
 
 static uint8_t PKT[600];
 static char QNAME[256];
-static char OUT[600];
+static char OUT[1024];
 
 static void reply(const char *s, int n) { uart_write_bytes(UART_NUM_0, s, n); }
 
@@ -739,6 +753,19 @@ static void handle_line(char *l) {
             DK_AD, HK_AD, (unsigned)POP_ID, (unsigned)PEER_ID, (unsigned long)N_SYNC_TX, (unsigned long)N_SYNC_RX,
             (int)PEER_RSSI, (long)PING_RTT_US, (unsigned long)N_BANS, zone_live(), (unsigned long)N_BULK_TX, (unsigned long)N_BULK_RX,
             (unsigned)RATE_LIMIT, STA_UP, si[0], si[1], si[2], si[3], (unsigned long)N_AP_DNS, (unsigned long)N_WEB);
+    } else if (l[0] == 'E') {                                 // E: screen mirror. head lastUs bat dnsStrip httpStrip events (newest first)
+        n = snprintf(out, on, "@E %lu %lu %d ", (unsigned long)EV_HEAD, (unsigned long)LAST_US, axp192_battery_pct());
+        pop_fold();
+        for (int x = 0; x < 135; x++) out[n++] = '0' + STRIP[0][x];
+        out[n++] = ' ';
+        for (int x = 0; x < 135; x++) out[n++] = '0' + STRIP[1][x];
+        out[n++] = ' ';
+        for (int k = 0; k < 10 && (uint32_t)k < EV_HEAD && n < on - 40; k++) {
+            pop_ev_t *e = &EV[(EV_HEAD - 1 - k) % 10];
+            n += snprintf(out + n, on - n, "%s%c%02x%d", k ? "|" : "", e->kind, e->rules, e->temporal ? 1 : 0);
+            for (const char *c = e->name; *c && n < on - 3; c++) out[n++] = (*c == ' ' || *c == '|') ? '~' : *c;
+        }
+        out[n++] = '\n';
     } else if (l[0] == 'R') {                                 // R = local reset, R 1 = reset every PoP
         memset(st, 0, 100000);
         N_DNS = N_DNS_BLK = N_HTTP = N_HTTP_BLK = MAX_US = N_SYNC_TX = N_SYNC_RX = N_BANS = N_BULK_TX = N_BULK_RX = 0;
@@ -835,9 +862,8 @@ static void pop_serial_task(void *arg) {
 
 // ---------------- screen ----------------
 static void pop_strip(int y, int base) {
-    const uint8_t *st = (const uint8_t *)FLEET_BUF;
     for (int x = 0; x < 135; x++) {
-        int a = st[base + x] % 9;
+        int a = STRIP[base ? 1 : 0][x];
         uint16_t c = a ? FRESH_COLOR[9 - a] : 0x2104;
         ROWBUF[2 * x] = c >> 8; ROWBUF[2 * x + 1] = c & 0xff;
     }
@@ -892,6 +918,7 @@ static void pop_ui_task(void *arg) {
                     lcd_text_fast(2, y, line, fg, 0x0000);
                 }
             }
+            pop_fold();
             pop_strip(193, 0);
             pop_strip(205, HTTP_BASE);
             snprintf(line, sizeof(line), "%s R%d B%-3lu %s ", AP_SSID, zone_live(), (unsigned long)N_BANS, STA_UP ? "J" : "-");
