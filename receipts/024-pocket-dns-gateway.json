@@ -1,0 +1,130 @@
+{
+  "id": "024-pocket-dns-gateway",
+  "experiment": "24-pocket-gateway",
+  "timestamp": "2026-12-04T03:50:00Z",
+  "verdict": "proven",
+  "intent": "Put a 454,305-domain DNS blocklist AND per-client temporal memory (internal lookup -> tunnel-shaped name -> blocked) on one $15 stick, with real DNS traffic. Static blocklist dongles cannot see sequences.",
+  "execution": {
+    "device": "M5StickC Plus #1 (ESP32-PICO-D4, 4 MB flash, 0 PSRAM, 160 MHz) on USB serial 115200 to MacBook Air M4 (bridge only relays bytes)",
+    "command": "python3 build_blocklist.py && flash_pocket.sh blocklist.bin && pocket_bridge.py && validate.py 1000 && scenarios.sh && throughput.py 500"
+  },
+  "observed": {
+    "blocklist": {
+      "sources": [
+        "hagezi ultimate (268,971)",
+        "oisd big (212,969)",
+        "StevenBlack (80,609)"
+      ],
+      "uniqueDomains": 454305,
+      "hashBits": 40,
+      "bytesInFlash": 2271541,
+      "sha256_16": "1d6c8abf24b15e95",
+      "hashCollisionsInList": 0,
+      "partition": "data/0x40 at 0x160000, 2.69 MB, memory-mapped",
+      "ramIndex": "1024 buckets, 4 KB, built at boot in 342 ms"
+    },
+    "kernel": {
+      "policy": "experiments/24-pocket-gateway/dns-policy.json",
+      "rules": [
+        "no_blocklist",
+        "no_internal_then_tunnel",
+        "no_tunnel_then_txt"
+      ],
+      "bytes": 1429,
+      "adapters": 8,
+      "proof": {
+        "transitions": 68419584,
+        "mismatches": 0
+      }
+    },
+    "stateBytesPerClient": 1,
+    "clients": 50000,
+    "validation": {
+      "listed": "1000/1000 blocked",
+      "listedSubdomain": "1000/1000 blocked",
+      "popularUnlistedTranco": "999/1000 allowed",
+      "decisions": 3001,
+      "mismatchesStickVsHostReference": 0,
+      "hashFalsePositivesOnTranco200k": 0,
+      "note": "first validator scored the DNS answer and flagged plex.direct; plex.direct resolves to 0.0.0.0 at 1.1.1.1 and the stick verdict was allow. Validator now scores the stick verdict."
+    },
+    "latency": {
+      "stickDecisionUs": {
+        "p50": 89,
+        "p99": 145,
+        "max": 630
+      },
+      "serialRoundTripUs": {
+        "p50": 12466,
+        "p99": 18982
+      },
+      "sustainedDecisionsPerSec": 73.1,
+      "bottleneck": "USB serial at 115200 (230400 and up failed on this USB bridge chip)",
+      "beforeFix": {
+        "rttP50Us": 31485,
+        "rttMaxUs": 176465,
+        "cause": "20 ms read timeouts on both sides, 19 flash probes per name"
+      }
+    },
+    "scenarios": [
+      [
+        "client2: vault.corp.internal, github.com, TXT <hex>.x7.example.com",
+        "BLOCK no_internal_then_tunnel,no_tunnel_then_txt"
+      ],
+      [
+        "client3: same tunnel-shaped name, no internal lookup",
+        "allow"
+      ],
+      [
+        "client3: then TXT example.com",
+        "BLOCK no_tunnel_then_txt"
+      ],
+      [
+        "client4: internal, 8 benign, tunnel-shaped",
+        "allow (window expired)"
+      ],
+      [
+        "adapter 0x1, client5: internal, tunnel-shaped",
+        "allow"
+      ],
+      [
+        "adapter 0x7, client6: internal, tunnel-shaped",
+        "BLOCK no_internal_then_tunnel"
+      ],
+      [
+        "doubleclick.net, ads.doubleclick.net",
+        "0.0.0.0"
+      ],
+      [
+        "github.com",
+        "real answer via 1.1.1.1"
+      ]
+    ],
+    "serial": [
+      "I (3402) bitproof-esp32: POCKET READY | blocklist=454305 domains (40-bit FNV-1a, 2271525 B flash, mmap=1) | dns kernel 3 rules, http kernel 3 rules | clients=50000+50000 x 1 B | free=76788 B",
+      "I (3402) bitproof-esp32: POCKET READY | index=1024 buckets built in 341583 us |"
+    ],
+    "scenarioOutputSha256_16": "e0b8f169053be919"
+  },
+  "projected": [
+    "With Wi-Fi STA credentials the stick is a standalone resolver with no host; the decision path does not change",
+    "Same 1 B/client kernel in a Worker in front of a resolver: per-client DNS exfil detection with no database"
+  ],
+  "realized": [
+    "454,305 blocked domains + 50,000 clients x 1 B of sequence memory on one $15 ESP32, real dig traffic, 0/3,001 mismatches vs reference",
+    "DNS exfil sequence (internal name, then tunnel-shaped name) blocked; same name allowed for a client with no internal lookup"
+  ],
+  "constraintCleared": "Blocklist dongle + temporal per-client rules in 4 MB flash / 520 KB RAM; stick decides in p50 89 us",
+  "limits": [
+    "The host relays packets over USB serial; the stick does not touch the network in this receipt",
+    "Tunnel/internal detection is a heuristic (label length, digit ratio, suffix list); long CDN/ELB labels match tunnel_shape",
+    "40-bit hashes: false-positive chance per probe ~4e-7; 0 seen on 200k Tranco names",
+    "Clients are keyed by EDNS client-subnet or source IP, chosen by the bridge"
+  ],
+  "cost": {
+    "bytes": 2271541,
+    "latencyUs": 89,
+    "freeHeapBytes": 13216
+  },
+  "sha256": "2f12aca1a34d1268"
+}

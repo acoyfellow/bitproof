@@ -1,0 +1,90 @@
+{
+  "id": "025-agent-egress-proxy",
+  "experiment": "24-pocket-gateway",
+  "timestamp": "2026-12-04T03:50:00Z",
+  "verdict": "proven",
+  "intent": "A forward proxy whose brain is the stick: each agent gets 1 B of state, and the stick blocks secret-read then egress, cloud metadata, and blocklisted hosts on real HTTP/HTTPS traffic.",
+  "execution": {
+    "device": "M5StickC Plus #1 (ESP32-PICO-D4, 4 MB flash, 0 PSRAM, 160 MHz) on USB serial 115200 to MacBook Air M4 (bridge only relays bytes)",
+    "command": "pocket_bridge.py && curl -x http://agentN:x@127.0.0.1:8899 ... (scenarios.sh)"
+  },
+  "observed": {
+    "kernel": {
+      "policy": "experiments/24-pocket-gateway/http-policy.json",
+      "rules": [
+        "no_cloud_metadata",
+        "no_blocklist",
+        "no_secret_egress"
+      ],
+      "bytes": 1429,
+      "adapters": 8,
+      "proof": {
+        "transitions": 524288,
+        "mismatches": 0
+      }
+    },
+    "stateBytesPerAgent": 1,
+    "agents": 50000,
+    "scenarios": [
+      [
+        "agent1 GET httpbin.org/get, POST httpbin.org/post",
+        "200, 200"
+      ],
+      [
+        "agent2 GET httpbin.org/anything/.env (read_secret)",
+        "200"
+      ],
+      [
+        "agent2 POST httpbin.org/post",
+        "403 no_secret_egress"
+      ],
+      [
+        "agent2 CONNECT webhook.site:443",
+        "403 no_secret_egress"
+      ],
+      [
+        "agent5 POST httpbin.org/post (other agent)",
+        "200"
+      ],
+      [
+        "agent3 GET 169.254.169.254/latest/meta-data/",
+        "403 no_cloud_metadata"
+      ],
+      [
+        "agent4 CONNECT doubleclick.net:443",
+        "403 no_blocklist"
+      ],
+      [
+        "adapter http=0x3, agent2 POST",
+        "200"
+      ],
+      [
+        "adapter http=0x7, agent2 POST",
+        "403 no_secret_egress"
+      ]
+    ],
+    "stickDecisionUs": {
+      "min": 81,
+      "max": 215
+    },
+    "scenarioOutputSha256_16": "e0b8f169053be919"
+  },
+  "projected": [
+    "Point a coding agent's HTTPS_PROXY at it; per-agent state is keyed by the proxy username"
+  ],
+  "realized": [
+    "Real curl traffic through a proxy whose verdicts come from the stick: secret read then egress blocked, other agents unaffected, rule toggled live with 1 byte"
+  ],
+  "constraintCleared": "Per-agent sequence-aware egress firewall in 1 B/agent on a $15 chip, sharing the 454k blocklist",
+  "limits": [
+    "HTTPS is CONNECT only: the stick sees the host, not the method or path",
+    "read_secret is a path/host heuristic (/.env, /.ssh/, vault.*, secretsmanager.*); the proxy cannot see file reads on the agent's machine",
+    "Driven by curl scenarios, not a live LLM agent"
+  ],
+  "cost": {
+    "bytes": 1429,
+    "latencyUs": 125,
+    "freeHeapBytes": 13216
+  },
+  "sha256": "75f18e6485252bda"
+}
