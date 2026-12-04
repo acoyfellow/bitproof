@@ -1,0 +1,88 @@
+{
+  "id": "022-compact-guard",
+  "experiment": "22-compact-guard",
+  "timestamp": "2026-12-04T01:40:00Z",
+  "verdict": "proven",
+  "intent": "Shrink the per-session guard state from 8 B to 1 B and replace the wasm guard with one 256 B table, with an exhaustive proof that verdicts do not change, then run 100,000 sessions on one $15 0-PSRAM ESP32.",
+  "execution": {
+    "device": "Linux workspace (bun v1.4.4) + MacBook Air M4 (clang, C==TS check) + M5StickC Plus #1 (ESP32-PICO-D4, 0 PSRAM, 240 MHz)",
+    "command": "bun experiments/22-compact-guard/run.ts && clang cstep.c (exhaustive step dump) && idf.py build flash + serial boot log"
+  },
+  "observed": {
+    "policy": "demo/policy.json (3 deny + 2 denyAfter, 8 capabilities)",
+    "tableBytes": 256,
+    "stateBytesPerSession": 1,
+    "stateEncoding": "two 4-bit ages (read_secret, remote_fetch): 0 = not in window, 1..8 = allowed calls ago",
+    "equivalenceProof": {
+      "method": "BFS over product of 8-call history (projected to first-caps) and compact state, all 256 masks per state",
+      "reachablePairs": 65536,
+      "transitions": 16777216,
+      "mismatches": 0,
+      "abstractionConflicts": 0
+    },
+    "crossCheckVsCreateGuard": {
+      "calls": 480000,
+      "mismatches": 0
+    },
+    "cMatchesTs": {
+      "pairs": 20736,
+      "sha256_16": "97d50c87e12fdd6c",
+      "note": "identical dump of (state, mask) -> (block, next) from firmware C (clang, air) and TS"
+    },
+    "bun": {
+      "sessions": 1000000,
+      "stateBytes": 1000000,
+      "nsPerStep": 11.5,
+      "createGuardNsPerStep": 50
+    },
+    "esp32SameBoot": {
+      "compact": {
+        "sessions": 100000,
+        "stateBytes": 100000,
+        "steps": 400000,
+        "totalUs": 193390,
+        "usPerStep": 0.483,
+        "caught": "10000/10000",
+        "falseDenials": 0,
+        "mixedSteps": 800000,
+        "mixedTotalUs": 260728,
+        "mixedUsPerStep": 0.326
+      },
+      "baseline014": {
+        "sessions": 10000,
+        "stateBytes": 80000,
+        "steps": 40000,
+        "totalUs": 87707,
+        "usPerStep": 2.193,
+        "caught": "1000/1000",
+        "falseDenials": 0
+      },
+      "wasm3Guard55BUs": 6,
+      "freeHeapBytes": 28532,
+      "serial": [
+        "I (2518) bitproof-esp32: 022 COMPACT | sessions=100000 (100000 B, 1 B each) | table=256 B | 400k_steps=193390 us | caught=10000/10000 | fd=0 | 800k_mixed=260728 us | free=28532 B",
+        "I (2528) bitproof-esp32: 10K ACTORS LIVE ON ESP32 | actors=10000 (80KB) | 40k_steps=87707 us | caught=1000/1000 | fd=0 | sat131B=3/3_UNSAT (2805 us) | free=28532 B | bat=100%"
+      ]
+    }
+  },
+  "projected": [
+    "A Durable Object or KV value holding 1 B per agent session instead of 8 B; 1M sessions = 1 MB",
+    "A policy update ships as a 256 B table, OTA, with no interpreter on the device"
+  ],
+  "realized": [
+    "100,000 sessions in 100,000 B on one $15 ESP32 (10x the sessions of receipt 014 in 1.25x the RAM), 0.48 us/step vs 2.19 us/step in the same boot (4.5x), 10,000/10,000 caught, 0 false denials",
+    "Bun: 11.5 ns/step with 1 B/session vs ~50 ns with createGuard's 8 B/session"
+  ],
+  "constraintCleared": "Per-session state shrunk 8x and per-step time 4.5x on silicon, with verdict equivalence proven over every reachable state (16.7M transitions, 0 mismatches)",
+  "limits": [
+    "1 B state holds 2 distinct `first` capabilities; 3 need 12 bits (k <= 3 supported in TS, firmware header is k=2 only)",
+    "The table replaces the SAT-proven wasm: its correctness is the exhaustive 256-entry check, which is a complete proof for 8 capabilities",
+    "Bench loop includes workload branching in both 014 and 022; same loop shape, so the ratio is fair but absolute step cost includes it"
+  ],
+  "cost": {
+    "bytes": 256,
+    "latencyUs": 0.483,
+    "freeHeapBytes": 28532
+  },
+  "sha256": "6b59da15fc990060"
+}

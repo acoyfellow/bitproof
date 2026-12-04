@@ -91,6 +91,7 @@ Boolean/ternary micro-model (<=8,272 B, 0 multiplies)
 | [`003-difflogic-sat.json`](receipts/003-difflogic-sat.json) | `proven` | `24 B` 6-gate Boolean circuit (`100%` on 12 Warden traces, `0` false denials) · 3 safety invariants formally proven **`UNSAT` in `<1 ms`** via Z3 |
 | [`004-nano-worker-wasm3-esp32.json`](receipts/004-nano-worker-wasm3-esp32.json) | `proven` | `wasm3` Nano-Worker host on 0-PSRAM M5StickC Plus runs the Z3-proven `55 B` WASM `GUARD` in **`9 µs`** with **`169 KB` RAM free** + live `POST /handler.wasm` OTA |
 | [`005-fast-weight-ttt.json`](receipts/005-fast-weight-ttt.json) | `proven` | 20-gen continual updates: overwrite-in-place **`5/20 (25%)`** vs frozen base + `1 KB` fast-weight delta **`20/20 (100%)`**, `0` false denials, `0` base mutations |
+| [`022-compact-guard.json`](receipts/022-compact-guard.json) | `proven` | 256 B table + **1 B/session** (was 63 B wasm + 8 B). Equivalence proven over all 65,536 reachable states × 256 inputs (16.7M transitions, 0 mismatches). ESP32: **100,000 sessions in 100 KB**, **0.48 µs/step** vs 2.19 µs (014, same boot), 10,000/10,000 caught, 0 false denials. Bun: 11.5 ns/step |
 
 ## 5. What this deliberately does NOT do
 - Does **not** run arbitrary JavaScript Workers on 0-PSRAM microcontrollers (proven disproved in `001`; `004` uses ahead-of-time WebAssembly instead).
