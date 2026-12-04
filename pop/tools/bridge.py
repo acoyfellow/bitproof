@@ -260,8 +260,9 @@ def make_proxy_handler(stick):
                 self.connection.sendall(b"HTTP/1.1 " + code + b"\r\nX-Bitproof: " + ",".join(why).encode() + b"\r\nX-Bitproof-Pop: " + pid.encode() + b"\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(msg) + msg)
                 status = 429 if d and d["rules"] & RULE_RATE else 403
             else:
+                up_addr = ("127.0.0.1", 8787) if host.endswith(".pop") else (host, port)
                 try:
-                    up = socket.create_connection((host, port), timeout=5)
+                    up = socket.create_connection(up_addr, timeout=5)
                 except Exception:
                     self.connection.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); up = None
                 status = 502 if up is None else 200
@@ -271,6 +272,9 @@ def make_proxy_handler(stick):
                         if rest: up.sendall(rest)
                     else:
                         keep = [h for h in hdrs if not h.lower().startswith(("proxy-", "connection:"))]
+                        if host.endswith(".pop"):
+                            keep.append(f"X-Bitproof-Pop: {d['popId']}")
+                            keep.append(f"X-Bitproof-Us: {d['stickUs']}")
                         up.sendall((f"{method} {path} {ver}\r\n" + "\r\n".join(keep) + "\r\nConnection: close\r\n\r\n").encode("latin-1") + rest)
                     pipe(self.connection, up)
             if d: d.update(kind="http", agent=agent, method=method, host=host, path=path[:120], why=why, status=status, e2eUs=round((time.perf_counter() - t0) * 1e6), t=time.time())
