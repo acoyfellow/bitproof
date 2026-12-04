@@ -532,6 +532,12 @@ static int dns_answer(const uint8_t *q, int qlen, uint8_t *r, uint32_t ip, int m
     return qend + sizeof(a) + 4;
 }
 
+static int is_captive_probe(const char *h) {
+    return !strcmp(h, "captive.apple.com") || !strcmp(h, "connectivitycheck.gstatic.com") ||
+           !strcmp(h, "clients3.google.com") || !strcmp(h, "www.msftconnecttest.com") ||
+           !strcmp(h, "detectportal.firefox.com");
+}
+
 static void pop_dns_task(void *arg) {
     int s = socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in a = { 0 };
@@ -551,6 +557,8 @@ static void pop_dns_task(void *arg) {
         else if (nl > 4 && !strcmp(qn + nl - 4, ".pop")) {
             uint32_t ip = zone_lookup(qn, NULL);
             rl = ip ? dns_answer(q, n, r, ip, qt == 1 ? 0 : 2) : dns_answer(q, n, r, 0, 1);
+        } else if (is_captive_probe(qn)) {
+            rl = dns_answer(q, n, r, AP_IP, qt == 1 ? 0 : 2);                    // captive portal probe -> keep phone on Wi-Fi
         } else rl = dns_answer(q, n, r, 0, 1);                                   // offline mini-internet: no upstream
         if (rl > 0) sendto(s, r, rl, 0, (struct sockaddr *)&from, fl);
     }
@@ -561,9 +569,19 @@ static char WEB[900];
 static esp_err_t pop_web_handler(httpd_req_t *req) {
     char host[40] = "?";
     httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+    if (is_captive_probe(host) || !strcmp(req->uri, "/hotspot-detect.html") ||
+        !strcmp(req->uri, "/generate_204") || !strcmp(req->uri, "/connecttest.txt") || !strcmp(req->uri, "/canonical.html")) {
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "http://hello.pop/");
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        return httpd_resp_send(req, NULL, 0);
+    }
     N_WEB++;
     int n = snprintf(WEB, sizeof(WEB),
-        "<!doctype html><title>pop %04x</title><h1>pop %04x served %s</h1>"
+        "<!doctype html><meta name=viewport content=width=device-width,initial-scale=1>"
+        "<style>body{font:15px/1.5 system-ui;max-width:40rem;margin:1.5rem auto;padding:0 1rem;color:#18181b}"
+        "pre{background:#f4f4f2;padding:.75rem;border-radius:8px;overflow:auto}</style>"
+        "<title>pop %04x</title><h1>pop %04x served %s</h1>"
         "<p>a $15 ESP32 is this site's DNS, firewall and origin. backbone: ESP-NOW, %d live routes.</p><pre>",
         (unsigned)POP_ID, (unsigned)POP_ID, host, zone_live());
     int64_t now = esp_timer_get_time();
@@ -576,7 +594,8 @@ static esp_err_t pop_web_handler(httpd_req_t *req) {
     char lbl[23];
     snprintf(lbl, sizeof(lbl), "WEB %s", host);
     ev_push('W', 0, 0, lbl);
-    httpd_resp_set_type(req, "text/html");
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_send(req, WEB, n);
 }
 

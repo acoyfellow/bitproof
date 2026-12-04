@@ -1,7 +1,7 @@
 {
   "id": "001-espworkerd-0psram",
   "experiment": "00-espworkerd-0psram",
-  "timestamp": "2026-04-03T12:00:00Z",
+  "timestamp": "2026-12-03T12:00:00Z",
   "verdict": "verified-disproved",
   "intent": "Test whether full espworkerd (QuickJS-NG + Web APIs) fits on a 0-PSRAM ESP32-PICO-D4 with a 30 KB Worker module.",
   "execution": {
