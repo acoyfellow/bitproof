@@ -7,14 +7,14 @@
   @import url("https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400;600&family=Google+Sans+Flex:wght@400;600&display=swap");
   :root { --bg: #fff; --soft: #f4f4f2; --ink: #18181b; --mut: #71717a; --line: #e4e4e7; --acc: #F38020; --ok: #15803d; --bad: #b91c1c; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 "Google Sans Flex", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  main { max-width: 44rem; margin: 0 auto; padding: 2.2rem 1.25rem 4rem; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: clamp(14px, 2.2vw, 15px)/1.6 "Google Sans Flex", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  main { max-width: 44rem; margin: 0 auto; padding: clamp(1.25rem, 4vw, 2.3rem) clamp(.9rem, 3.5vw, 1.35rem) clamp(2.5rem, 6vw, 4rem); }
   .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  h1 { font-size: 1.55rem; line-height: 1.22; letter-spacing: -0.015em; margin: .55rem 0 .6rem; }
-  h2 { font-size: 1rem; margin: 2.2rem 0 .6rem; }
+  h1 { font-size: clamp(1.25rem, 3.8vw, 1.55rem); line-height: 1.22; letter-spacing: -0.015em; margin: .55rem 0 .6rem; }
+  h2 { font-size: 1rem; margin: 2rem 0 .6rem; }
   p { margin: .45rem 0; }
-  code, .mono { font-family: "Google Sans Code", ui-monospace, Menlo, monospace; font-size: 13px; }
-  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  code, .mono { font-family: "Google Sans Code", ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
   a { color: inherit; }
   .mut { color: var(--mut); }
   .tag { display: inline-block; font: 600 12px "Google Sans Code", monospace; color: #fff; background: var(--acc); border-radius: 99px; padding: 2px 10px; }
@@ -23,14 +23,14 @@
   .live.on i { background: #16a34a; box-shadow: 0 0 0 0 #16a34a88; animation: beat 1.6s infinite; }
   @keyframes beat { 70% { box-shadow: 0 0 0 7px #16a34a00; } 100% { box-shadow: 0 0 0 0 #16a34a00; } }
 
-  .rig { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 9%; margin: 1.8rem 0 .75rem; padding-bottom: 3.4rem; }
+  .rig { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(2.8rem, 7vw, 4.2rem); margin: 1.6rem 0 .75rem; padding-bottom: 3.5rem; }
   .dev { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; }
-  .body { width: 100%; max-width: 176px; border-radius: 16px; padding: 9px 9px 28px; background: var(--acc); box-shadow: inset 0 -3px 0 #0002, 0 8px 20px -10px #0006; position: relative; }
+  .body { width: 100%; max-width: 176px; border-radius: 15px; padding: 8px 8px 26px; background: var(--acc); box-shadow: inset 0 -3px 0 #0002, 0 8px 20px -10px #0006; position: relative; }
   .body.cloud { background: #18181b; }
-  .body::after { content: ""; position: absolute; left: 50%; bottom: 8px; width: 28px; height: 12px; margin-left: -14px; border-radius: 4px; background: #0003; }
+  .body::after { content: ""; position: absolute; left: 50%; bottom: 7px; width: 26px; height: 11px; margin-left: -13px; border-radius: 4px; background: #0003; }
   .body.cloud::after { background: var(--acc); opacity: .85; }
   canvas { display: block; width: 100%; aspect-ratio: 135 / 240; border-radius: 4px; background: #000; }
-  .cap { margin-top: .55rem; text-align: center; font: 11.5px/1.4 "Google Sans Code", monospace; color: var(--mut); min-height: 2.8em; }
+  .cap { margin-top: .5rem; text-align: center; font: 11.5px/1.4 "Google Sans Code", monospace; color: var(--mut); min-height: 2.8em; max-width: 100%; overflow-wrap: anywhere; }
   .cap b { color: var(--ink); font-weight: 600; }
   svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible; }
   .wire { stroke: #d4d4d8; stroke-width: 1.75; fill: none; stroke-dasharray: 4 4; }
@@ -43,25 +43,26 @@
   .key span { display: inline-flex; align-items: center; gap: 5px; }
   .key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; flex: none; }
 
-  .try { display: grid; gap: .55rem; }
-  .row { display: flex; gap: .5rem; align-items: stretch; flex-wrap: wrap; }
-  button { font: 600 13px/1.3 "Google Sans Flex", system-ui; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; padding: .5rem .75rem; cursor: pointer; transition: border-color .12s, background .12s; }
+  .try { display: grid; gap: .6rem; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: .5rem; }
+  button { font: 600 13px/1.3 "Google Sans Flex", system-ui; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; padding: .55rem .7rem; cursor: pointer; text-align: left; transition: border-color .12s, background .12s; min-height: 2.5rem; }
   button:hover { border-color: var(--acc); }
   button:active { background: var(--soft); }
   .out { font: 12.5px/1.5 "Google Sans Code", monospace; background: var(--soft); border-radius: 8px; padding: .65rem .8rem; min-height: 2.6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-  @media (max-width: 620px) {
-    main { padding: 1.4rem 1rem 3rem; }
-    h1 { font-size: 1.3rem; }
-    .rig { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "c c" "a b"; row-gap: 3.4rem; column-gap: 14%; padding-bottom: 0; margin: 1.3rem 0 .8rem; }
+  @media (max-width: 680px) {
+    .rig { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "c c" "a b"; row-gap: 3rem; column-gap: clamp(1rem, 5vw, 2.25rem); padding-bottom: 3rem; margin: 1.25rem 0 .75rem; }
     .d-a { grid-area: a; } .d-b { grid-area: b; } .d-c { grid-area: c; }
-    .d-c .body { max-width: 168px; }
-    .body { max-width: 152px; padding: 7px 7px 22px; border-radius: 12px; }
+    .d-c .body { max-width: 172px; }
+    .body { max-width: 164px; padding: 7px 7px 22px; border-radius: 12px; }
     .body::after { width: 24px; height: 9px; margin-left: -12px; bottom: 6px; }
-    .cap { font-size: 10.5px; margin-top: .45rem; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; }
-    .row button { width: 100%; padding: .6rem .55rem; font-size: 12.5px; text-align: left; }
-    .out, .ticker { font-size: 12px; }
+    .cap { font-size: 11px; margin-top: .4rem; }
+  }
+  @media (max-width: 380px) {
+    .body, .d-c .body { padding: 6px 6px 20px; border-radius: 10px; }
+    .cap { font-size: 10px; }
+    button { font-size: 12.5px; padding: .5rem .6rem; }
+    .out, .ticker { font-size: 11.5px; }
   }
 </style>
 <main>
@@ -194,14 +195,16 @@ function layout() {
     };
   }
   const a = pos["4D04"], c = pos.cloud, b = pos["0BB8"];
-  if (c.db < a.bt) { // stacked (phone): cloud on top, sticks below
+  if (c.db < a.bt) { // stacked (phone/tablet): cloud on top, sticks below, radio arc underneath
     const midY = (c.db + a.bt) / 2;
+    const yStart = Math.max(a.db, b.db) + 8;
+    const yArc = yStart + 24;
     wBg.innerHTML = `
-      <path class="wire" id="w-l" d="M${a.x},${a.bt - 6} L${c.x - 18},${c.db + 6}"/>
-      <path class="wire" id="w-r" d="M${c.x + 18},${c.db + 6} L${b.x},${b.bt - 6}"/>
-      <path class="wire" id="w-a" d="M${a.br + 6},${a.y} L${b.bl - 6},${b.y}"/>
+      <path class="wire" id="w-l" d="M${a.x},${a.bt - 6} L${c.x - 16},${c.db + 6}"/>
+      <path class="wire" id="w-r" d="M${c.x + 16},${c.db + 6} L${b.x},${b.bt - 6}"/>
+      <path class="wire" id="w-a" d="M${a.x},${yStart} Q${(a.x + b.x) / 2},${yArc + 12} ${b.x},${yStart}"/>
       ${pill(c.x, midY + 3, "bridge")}
-      ${pill((a.br + b.bl) / 2, a.y - 10, "radio")}`;
+      ${pill((a.x + b.x) / 2, yArc + 8, "ESP-NOW radio")}`;
     return;
   }
   const yStart = Math.max(a.db, b.db) + 8;
