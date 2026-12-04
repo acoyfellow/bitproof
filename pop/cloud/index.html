@@ -201,7 +201,8 @@ function connect() {
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === "screens") onScreens(m); };
   ws.onclose = () => { live.className = "live"; live.lastChild.textContent = "reconnecting"; setTimeout(connect, backoff = Math.min(backoff * 2, 8000)); };
 }
-document.fonts.ready.then(() => { layout(); ["4D04", "cloud", "0BB8"].forEach((id) => draw(id, SCREENS[id])); connect(); });
+layout(); ["4D04", "cloud", "0BB8"].forEach((id) => draw(id, SCREENS[id])); connect();
+document.fonts.ready.then(() => { layout(); ["4D04", "cloud", "0BB8"].forEach((id) => draw(id, SCREENS[id])); });
 setInterval(() => ["4D04", "0BB8"].forEach((id) => SCREENS[id] && draw(id, SCREENS[id])), 2000); // fade to NO SIGNAL when stale
 
 // ---------- try it ----------
