@@ -14,7 +14,7 @@ dns_q() {
   ans=$(dig @127.0.0.1 -p "$port" +tries=1 +time=3 +subnet="10.0.0.$cl/32" "$name" "$type" +short | head -1)
   local last
   last=$(tail -1 /tmp/pocket.jsonl)
-  python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(f"pop={d[\"pop\"]}({d[\"popId\"]}) dns client={d[\"client\"]} {sys.argv[2]} {d[\"name\"]} -> {\"BLOCK \"+\",\".join(d[\"why\"]) if d[\"block\"] else \"allow\"} stick={d[\"stickUs\"]}us answer={sys.argv[3] or \"<none>\"}")' "$last" "$type" "$ans"
+  python3 -c 'import json,sys; d=json.loads(sys.argv[1]); w="BLOCK "+",".join(d["why"]) if d["block"] else "allow"; print(f"pop={d['pop']}({d['popId']}) dns client={d['client']} {sys.argv[2]} {d['name']} -> {w} stick={d['stickUs']}us answer={sys.argv[3] or '<none>'}")' "$last" "$type" "$ans"
 }
 
 http_q() {
@@ -23,7 +23,7 @@ http_q() {
   code=$(curl -s -o /dev/null -w '%{http_code}/%{http_connect}' --max-time 8 -x "http://agent${ag}:x@127.0.0.1:${port}" -X "$method" "$url" || true)
   local last
   last=$(tail -1 /tmp/pocket.jsonl)
-  python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(f"pop={d[\"pop\"]}({d[\"popId\"]}) http agent={d[\"agent\"]} {sys.argv[2]} {sys.argv[3]} -> status={sys.argv[4]} {\"BLOCK \"+\",\".join(d[\"why\"]) if d[\"block\"] else \"allow\"} stick={d[\"stickUs\"]}us")' "$last" "$method" "$url" "$code"
+  python3 -c 'import json,sys; d=json.loads(sys.argv[1]); w="BLOCK "+",".join(d["why"]) if d["block"] else "allow"; print(f"pop={d['pop']}({d['popId']}) http agent={d['agent']} {sys.argv[2]} {sys.argv[3]} -> status={sys.argv[4]} {w} stick={d['stickUs']}us")' "$last" "$method" "$url" "$code"
 }
 
 echo "== ESP-NOW radio RTT (20 pings: PoP 0 -> PoP 1 -> PoP 0)"
@@ -53,11 +53,11 @@ echo
 echo "== 1-BYTE GLOBAL POLICY PUSH: flip PoP 0 only -> PoP 1 updates over ESP-NOW"
 curl -s "http://127.0.0.1:8898/adapter?pop=0&dns=7&http=3" >/dev/null
 sleep 0.05
-echo "pop1 adapter after PoP 0 flip: $(curl -s 'http://127.0.0.1:8898/stats?pop=1' | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d[\"dnsAdapter\"], d[\"httpAdapter\"])')"
+echo "pop1 adapter after PoP 0 flip: $(curl -s 'http://127.0.0.1:8898/stats?pop=1' | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["dnsAdapter"], d["httpAdapter"])')"
 http_q 1 2 POST http://httpbin.org/post
 curl -s "http://127.0.0.1:8898/adapter?pop=0&dns=7&http=7" >/dev/null
 sleep 0.05
-echo "pop1 adapter after PoP 0 restore: $(curl -s 'http://127.0.0.1:8898/stats?pop=1' | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d[\"dnsAdapter\"], d[\"httpAdapter\"])')"
+echo "pop1 adapter after PoP 0 restore: $(curl -s 'http://127.0.0.1:8898/stats?pop=1' | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["dnsAdapter"], d["httpAdapter"])')"
 http_q 1 2 POST http://httpbin.org/post
 
 echo
