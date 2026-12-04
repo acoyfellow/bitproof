@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Cloudflare PoP bridge for 1 or 2 M5StickC Plus sticks. The host is only the network card; the stick decides.
+
+Auto-discovers /dev/cu.usbserial-* (or pass explicit ports as args).
+  Default : DNS 127.0.0.1:5300, HTTP proxy 127.0.0.1:8899 (routes to PoP 0)
+  Per-PoP : PoP 0 -> DNS :5301, proxy :8891 | PoP 1 -> DNS :5302, proxy :8892
+  Control : http://127.0.0.1:8898/stats | /pops | /ping | /adapter?pop=0&dns=7&http=7 | /reset
+Every decision is appended to /tmp/pocket.jsonl.
+"""
+import base64, glob, http.server, json, select, socket, socketserver, sys, threading, time, urllib.parse, zlib
+import serial
+
+LOG = open("/tmp/pocket.jsonl", "a", buffering=1)
+DNS_RULES = ["no_blocklist", "no_internal_then_tunnel", "no_tunnel_then_txt"]
+HTTP_RULES = ["no_cloud_metadata", "no_blocklist", "no_secret_egress"]
+STAT_KEYS = [
+    "_", "dns", "dnsBlocked", "http", "httpBlocked", "maxStickUs", "blocklist", "mmap",
+    "freeHeap", "dnsAdapter", "httpAdapter", "popId", "peerId", "syncTx", "syncRx", "rssi", "pingUs",
+]
+
+
+class Stick:
+    def __init__(self, idx, port, baud=115200):
+        self.idx, self.port = idx, port
+        self.p = serial.Serial()
+        self.p.port, self.p.baudrate, self.p.timeout = port, baud, 0.02
+        self.p.dtr, self.p.rts = False, False
+        self.p.open()
+        self.lock, self.seq, self.buf = threading.Lock(), 0, b""
+        self.pop_id = "0000"
+        self.wait_ready()
+        st = self.stats()
+        self.pop_id = st.get("popId", "0000")
+        print(f"pop[{idx}] {port} id={self.pop_id} stats={st}", flush=True)
+
+    def wait_ready(self):
+        t = time.time()
+        while time.time() - t < 30:
+            if self.raw("S", "@S", timeout=0.5):
+                return
+        raise SystemExit(f"stick {self.port} did not answer")
+
+    def raw(self, line, prefix, timeout=1.0):
+        with self.lock:
+            self.p.write((line + "\n").encode())
+            end = time.time() + timeout
+            while time.time() < end:
+                chunk = self.p.read(max(1, self.p.in_waiting))
+                if chunk:
+                    self.buf += chunk
+                while b"\n" in self.buf:
+                    l, self.buf = self.buf.split(b"\n", 1)
+                    l = l.decode("ascii", "replace").strip()
+                    if l.startswith(prefix):
+                        return l.split()
+        return None
+
+    def stats(self):
+        s = self.raw("S", "@S")
+        d = dict(zip(STAT_KEYS, s or []))
+        d["pop"] = self.idx
+        d["port"] = self.port
+        return d
+
+    def ping(self):
+        r = self.raw("P", "@P", timeout=1.5)
+        if not r or len(r) < 4:
+            return {"ok": False, "pop": self.idx, "popId": self.pop_id}
+        rtt = int(r[1])
+        return {"ok": rtt >= 0, "pop": self.idx, "popId": self.pop_id, "rttUs": rtt, "peerId": r[2], "rssi": int(r[3])}
+
+    def decide(self, kind, client, payload):
+        self.seq += 1
+        seq = self.seq
+        t0 = time.perf_counter()
+        r = self.raw(f"{kind} {seq} {client} {payload}", f"@{kind} {seq} ")
+        rtt = (time.perf_counter() - t0) * 1e6
+        if not r:
+            return None
+        return {
+            "pop": self.idx, "popId": self.pop_id, "block": r[2] == "1",
+            "rules": int(r[3], 16), "caps": int(r[4], 16), "stickUs": int(r[5]), "rttUs": round(rtt),
+        }
+
+
+STICKS = []
+
+
+# ---------------- DNS ----------------
+def qname_and_ecs(pkt):
+    i, labels = 12, []
+    while i < len(pkt) and pkt[i]:
+        l = pkt[i]; labels.append(pkt[i + 1:i + 1 + l].decode("ascii", "replace")); i += 1 + l
+    i += 1
+    qtype = int.from_bytes(pkt[i:i + 2], "big"); i += 4
+    qend = i
+    ecs = None
+    an, ns, ar = (int.from_bytes(pkt[o:o + 2], "big") for o in (6, 8, 10))
+    if an == 0 and ns == 0:
+        for _ in range(ar):
+            if i + 11 > len(pkt): break
+            i += 1 if pkt[i] == 0 else 2
+            rtype = int.from_bytes(pkt[i:i + 2], "big"); rdlen = int.from_bytes(pkt[i + 8:i + 10], "big"); rd = pkt[i + 10:i + 10 + rdlen]; i += 10 + rdlen
+            if rtype == 41:
+                j = 0
+                while j + 4 <= len(rd):
+                    code, olen = int.from_bytes(rd[j:j + 2], "big"), int.from_bytes(rd[j + 2:j + 4], "big")
+                    if code == 8: ecs = int.from_bytes(rd[j + 8:j + 4 + olen] or b"\0", "big")
+                    j += 4 + olen
+    return ".".join(labels).lower(), qtype, qend, ecs
+
+
+def blocked_answer(pkt, qtype, qend):
+    hdr = pkt[:2] + (b"\x81\x80" if qtype in (1, 28) else b"\x81\x83") + b"\x00\x01" + (b"\x00\x01" if qtype in (1, 28) else b"\x00\x00") + b"\x00\x00\x00\x00"
+    body = pkt[12:qend]
+    if qtype == 1: body += b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x3c\x00\x04" + bytes(4)
+    elif qtype == 28: body += b"\xc0\x0c\x00\x1c\x00\x01\x00\x00\x00\x3c\x00\x10" + bytes(16)
+    return hdr + body
+
+
+def make_dns_handler(stick):
+    class DNSHandler(socketserver.BaseRequestHandler):
+        def handle(self):
+            pkt, sock = self.request
+            t0 = time.perf_counter()
+            try:
+                name, qtype, qend, ecs = qname_and_ecs(pkt)
+            except Exception:
+                return
+            client = (ecs if ecs is not None else zlib.crc32(self.client_address[0].encode())) % 50000
+            d = stick.decide("D", client, pkt.hex())
+            if d is None: return
+            if d["block"]:
+                resp = blocked_answer(pkt, qtype, qend)
+            else:
+                u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.settimeout(2)
+                try:
+                    u.sendto(pkt, ("1.1.1.1", 53)); resp = u.recv(4096)
+                except Exception:
+                    resp = pkt[:2] + b"\x81\x82" + pkt[4:6] + bytes(6) + pkt[12:qend]
+                finally:
+                    u.close()
+            sock.sendto(resp, self.client_address)
+            d.update(kind="dns", client=client, name=name, qtype=qtype, why=[r for i, r in enumerate(DNS_RULES) if d["rules"] & (1 << i)], e2eUs=round((time.perf_counter() - t0) * 1e6), t=time.time())
+            LOG.write(json.dumps(d) + "\n")
+    return DNSHandler
+
+
+# ---------------- HTTP forward proxy ----------------
+def pipe(a, b):
+    socks = [a, b]
+    try:
+        while True:
+            r, _, x = select.select(socks, [], socks, 30)
+            if x or not r: return
+            for s in r:
+                data = s.recv(65536)
+                if not data: return
+                (b if s is a else a).sendall(data)
+    finally:
+        for s in socks:
+            try: s.close()
+            except Exception: pass
+
+
+def make_proxy_handler(stick):
+    class ProxyHandler(socketserver.StreamRequestHandler):
+        def handle(self):
+            t0 = time.perf_counter()
+            head = b""
+            while b"\r\n\r\n" not in head:
+                c = self.connection.recv(4096)
+                if not c: return
+                head += c
+            head, rest = head.split(b"\r\n\r\n", 1)
+            lines = head.decode("latin-1").split("\r\n")
+            method, target, ver = lines[0].split(" ", 2)
+            hdrs = [l for l in lines[1:] if l]
+            agent = 0
+            for h in hdrs:
+                if h.lower().startswith("proxy-authorization:") and "basic" in h.lower():
+                    user = base64.b64decode(h.split()[-1]).decode("latin-1").split(":")[0]
+                    agent = int(user[5:]) if user.startswith("agent") and user[5:].isdigit() else zlib.crc32(user.encode())
+            agent %= 50000
+            if method == "CONNECT":
+                host, port, path = target.rsplit(":", 1)[0].strip("[]"), int(target.rsplit(":", 1)[1]), "-"
+            else:
+                u = urllib.parse.urlsplit(target)
+                host, port, path = u.hostname or "", u.port or 80, (u.path or "/") + ("?" + u.query if u.query else "")
+            d = stick.decide("H", agent, f"{method} {host} {path.replace(' ', '%20')[:300]}")
+            why = [r for i, r in enumerate(HTTP_RULES) if d and d["rules"] & (1 << i)]
+            if d is None or d["block"]:
+                msg = (f"bitproof pop {stick.pop_id} blocked {method} {host}: {','.join(why) or 'no verdict'}\n").encode()
+                self.connection.sendall(b"HTTP/1.1 403 Forbidden\r\nX-Bitproof: " + ",".join(why).encode() + b"\r\nX-Bitproof-Pop: " + stick.pop_id.encode() + b"\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(msg) + msg)
+                status = 403
+            else:
+                try:
+                    up = socket.create_connection((host, port), timeout=5)
+                except Exception:
+                    self.connection.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); up = None
+                status = 502 if up is None else 200
+                if up is not None:
+                    if method == "CONNECT":
+                        self.connection.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                        if rest: up.sendall(rest)
+                    else:
+                        keep = [h for h in hdrs if not h.lower().startswith(("proxy-", "connection:"))]
+                        up.sendall((f"{method} {path} {ver}\r\n" + "\r\n".join(keep) + "\r\nConnection: close\r\n\r\n").encode("latin-1") + rest)
+                    pipe(self.connection, up)
+            if d: d.update(kind="http", agent=agent, method=method, host=host, path=path[:120], why=why, status=status, e2eUs=round((time.perf_counter() - t0) * 1e6), t=time.time())
+            LOG.write(json.dumps(d or {"kind": "http", "error": "no verdict", "host": host}) + "\n")
+    return ProxyHandler
+
+
+# ---------------- control ----------------
+class Ctl(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        u = urllib.parse.urlsplit(self.path); q = dict(urllib.parse.parse_qsl(u.query))
+        idx = int(q.get("pop", "0"))
+        st = STICKS[idx] if 0 <= idx < len(STICKS) else STICKS[0]
+        if u.path == "/adapter":
+            r = st.raw("A %x %x" % (int(q.get("dns", "7"), 16), int(q.get("http", "7"), 16)), "@A")
+        elif u.path == "/reset":
+            if "pop" in q: r = st.raw("R", "@R")
+            else: r = [s.raw("R", "@R") for s in STICKS]
+        elif u.path == "/ping":
+            r = st.ping()
+        elif u.path == "/pops":
+            r = [s.stats() for s in STICKS]
+        else:
+            r = st.stats()
+        body = json.dumps(r).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
+
+
+class TUDP(socketserver.ThreadingMixIn, socketserver.UDPServer): daemon_threads = True
+class TTCP(socketserver.ThreadingMixIn, socketserver.TCPServer): daemon_threads = True; allow_reuse_address = True
+
+
+if __name__ == "__main__":
+    ports = [a for a in sys.argv[1:] if a.startswith("/dev/")] or sorted(glob.glob("/dev/cu.usbserial-*"))
+    if not ports:
+        raise SystemExit("no /dev/cu.usbserial-* stick found")
+    STICKS = [Stick(i, p) for i, p in enumerate(ports)]
+    srvs = [
+        TUDP(("127.0.0.1", 5300), make_dns_handler(STICKS[0])),
+        TTCP(("127.0.0.1", 8899), make_proxy_handler(STICKS[0])),
+        http.server.ThreadingHTTPServer(("127.0.0.1", 8898), Ctl),
+    ]
+    for i, s in enumerate(STICKS):
+        srvs.append(TUDP(("127.0.0.1", 5301 + i), make_dns_handler(s)))
+        srvs.append(TTCP(("127.0.0.1", 8891 + i), make_proxy_handler(s)))
+    for srv in srvs:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    desc = " ".join(f"pop{i}({s.pop_id})=dns:{5301+i}/proxy:{8891+i}" for i, s in enumerate(STICKS))
+    print(f"POP BRIDGE UP ({len(STICKS)} pop) default=dns:5300/proxy:8899 ctl=127.0.0.1:8898 {desc}", flush=True)
+    while True:
+        time.sleep(3600)

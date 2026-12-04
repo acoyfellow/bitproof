@@ -1,0 +1,9 @@
+{
+  "deny": {
+    "no_cloud_metadata": ["cloud_metadata"],
+    "no_blocklist": ["blocklisted"]
+  },
+  "denyAfter": {
+    "no_secret_egress": { "first": "read_secret", "then": "net_egress" }
+  }
+}
