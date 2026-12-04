@@ -226,7 +226,9 @@ export default {
       return json(await edge.sync(b.edge, b.since | 0, (b.push ?? []).slice(0, 500), b.screens));
     }
     if (url.pathname === "/state") return json(await edge.state());
-    if (url.pathname === "/live") return edge.fetch(req);
+    if (url.pathname === "/live") {
+      try { return await edge.fetch(req); } catch (e: any) { return json({ error: String(e?.stack ?? e) }, 500); }
+    }
     if (url.pathname === "/reset" && req.method === "POST") {
       const b = await req.json<{ client: number; kind: 0 | 1 }>();
       return json(await edge.reset(b.client | 0, b.kind ? 1 : 0));

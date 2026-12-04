@@ -8,4 +8,4 @@ if [ ! -f blocklist.bin ] || [ "$(sha blocklist.bin)" != "$SHA16" ]; then
   curl -fsSL -o blocklist.bin https://github.com/acoyfellow/bitproof/releases/download/pop-blocklist-v1/blocklist.bin
 fi
 [ "$(sha blocklist.bin)" = "$SHA16" ] || { echo "blocklist sha mismatch"; exit 1; }
-npx --yes wrangler@4 deploy
+if command -v wrangler >/dev/null; then wrangler deploy; else npx --yes wrangler@4 deploy; fi
