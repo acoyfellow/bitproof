@@ -20,7 +20,8 @@ One Worker + one Durable Object. Same kernel bytes (generated from `firmware/pol
 - `GET|POST /dns-query`: DoH (RFC 8484). Blocklist + DNS kernel + rate limit, then 1.1.1.1. Client = EDNS client subnet, else the caller IP.
 - `/fetch?url=`: agent egress proxy. Agent = `x-agent` header or Basic auth user. 403 on a rule, 429 on rate limit.
 - `POST /sync`: an edge pushes its state changes and bans and pulls the others'. The bridge runs it every 200 ms when `POP_CLOUD` is set.
-- `GET /state`: counters, edges, last decisions. `/` shows them live.
+- `GET /live`: WebSocket. Pushes every edge's screen: the cloud's, and each stick's LCD as the bridge reads it (`E` serial command).
+- `GET /state`: counters, edges, last decisions. `/` draws the three LCDs live, using the firmware's screen layout.
 
 ```bash
 bun pop/cloud/gen.ts                 # regenerate kernels.gen.ts from the policies
@@ -74,7 +75,7 @@ pop/
 
 Serial protocol (bridge <-> stick, 115200): `D` dns decide, `H` http decide, `A` adapter (pushed to all), `S` stats,
 `R [1]` reset (1 = all PoPs), `P` radio ping, `L n` rate limit, `N name` host+announce, `W name` withdraw, `T` routes,
-`J ssid` join a peer, `G host [path]` fetch, `U kind client val` set state from another edge, `B kind client` ban from another edge (both relayed over ESP-NOW).
+`J ssid` join a peer, `G host [path]` fetch, `U kind client val` set state from another edge, `B kind client` ban from another edge (both relayed over ESP-NOW), `E` screen mirror (event ring + client strips).
 
 ## Run
 
