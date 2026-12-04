@@ -1,0 +1,104 @@
+{
+  "id": "026-dual-pop-espnow-sync",
+  "experiment": "pop",
+  "timestamp": "2026-12-04T06:40:00Z",
+  "verdict": "proven",
+  "intent": "Run two $15 ESP32s as two Cloudflare-style edge PoPs syncing 1-byte per-client security state and 1-byte global policy adapters over ESP-NOW (2.4 GHz, no router): an attack that starts on PoP 0 is blocked on PoP 1.",
+  "execution": {
+    "device": "2x M5StickC Plus (ESP32-PICO-D4, 4 MB flash, 0 PSRAM, 160 MHz): PoP 0 id=4D04 (/dev/cu.usbserial-7152181438) + PoP 1 id=0BB8 (/dev/cu.usbserial-7952011438), identical firmware pop/firmware/pop.inc, bridge on MacBook Air M4",
+    "command": "bash pop/tools/flash.sh && python3 pop/tools/bridge.py && bash pop/experiments/02-dual-pop-sync.sh"
+  },
+  "observed": {
+    "pops": [
+      {
+        "pop": 0,
+        "id": "4D04",
+        "blocklist": 454305,
+        "mmap": 1,
+        "espnow": 1,
+        "freeHeapBytes": 23244,
+        "syncTx": 5,
+        "syncRx": 1
+      },
+      {
+        "pop": 1,
+        "id": "0BB8",
+        "blocklist": 454305,
+        "mmap": 1,
+        "espnow": 1,
+        "freeHeapBytes": 23396,
+        "syncTx": 1,
+        "syncRx": 5
+      }
+    ],
+    "radioSync": {
+      "protocol": "ESP-NOW broadcast on Wi-Fi ch1 (WIFI_MODE_STA, WIFI_PS_NONE, no router)",
+      "frameBytes": 12,
+      "pings": {
+        "ok": 20,
+        "of": 20,
+        "minUs": 3097,
+        "p50Us": 3140,
+        "p90Us": 5442,
+        "maxUs": 5452,
+        "oneWayEstUs": 1570,
+        "rssiDbm": -7
+      }
+    },
+    "scenarios": [
+      [
+        "DNS: client 22162 queries vault.corp.internal on PoP 0 (4D04)",
+        "allow (145 us), broadcasts 1 B state over ESP-NOW"
+      ],
+      [
+        "DNS: client 22162 queries TXT <hex>.x7.example.com on PoP 1 (0BB8)",
+        "BLOCK no_internal_then_tunnel,no_tunnel_then_txt (306 us) on PoP 1"
+      ],
+      [
+        "HTTP: agent 2 GET httpbin.org/anything/.env on PoP 0 (4D04)",
+        "200 (188 us), broadcasts 1 B state over ESP-NOW"
+      ],
+      [
+        "HTTP: agent 2 POST httpbin.org/post on PoP 1 (0BB8)",
+        "403 BLOCK no_secret_egress (180 us) on PoP 1"
+      ],
+      [
+        "HTTP: agent 5 POST httpbin.org/post on PoP 1 (0BB8)",
+        "200 (70 us) \u2014 other agents unaffected"
+      ],
+      [
+        "1-byte global policy push: flip PoP 0 only to http=0x03",
+        "PoP 1 adapter becomes 07 03 over ESP-NOW; agent 2 POST on PoP 1 -> 200 (97 us)"
+      ],
+      [
+        "1-byte global policy restore: flip PoP 0 only to http=0x07",
+        "PoP 1 adapter becomes 07 07 over ESP-NOW; agent 2 POST on PoP 1 -> 403 no_secret_egress (140 us)"
+      ]
+    ],
+    "serial": [
+      "I (3608) bitproof-esp32: POP READY | id=4D04 espnow=1 | index=1024 buckets in 341313 us | blocklist=454305 domains (2271525 B, mmap=1) | clients=50000+50000 x 1 B | free=30496 B",
+      "I (3608) bitproof-esp32: POP READY | id=0BB8 espnow=1 | index=1024 buckets in 341317 us | blocklist=454305 domains (2271525 B, mmap=1) | clients=50000+50000 x 1 B | free=30640 B"
+    ],
+    "scenarioOutputSha256_16": "b0fa166bbe91c534"
+  },
+  "projected": [
+    "Same 12-byte sync model scales to N PoPs on a desk or in a cluster: 50,000 clients = 50 KB total state, global policy change = 1 byte",
+    "With Wi-Fi STA credentials on each stick, both PoPs serve DNS/proxy directly with no host bridge"
+  ],
+  "realized": [
+    "Two $15 ESP32s running identical 454k-domain + 100k-client PoP firmware sync 1-byte client state and 1-byte rule adapters over ESP-NOW in ~1.57 ms one-way (p50 RTT 3.14 ms, 20/20 pings)",
+    "Cross-PoP DNS exfil and cross-PoP agent secret->egress attacks blocked on PoP 1 after starting on PoP 0; 1-byte policy flip on PoP 0 takes effect on PoP 1 over radio"
+  ],
+  "constraintCleared": "Cross-PoP stateful enforcement + 1-byte global policy push on two $15 chips with no router, no database, and ~23 KB free heap on each stick",
+  "limits": [
+    "ESP-NOW broadcast is unencrypted and unacknowledged (best-effort 2.4 GHz); packet loss under heavy interference would drop a state update",
+    "Host (air) still relays DNS/HTTP bytes over USB serial; the sticks sync state directly over 2.4 GHz radio",
+    "Sticks were side by side (-7 dBm); range and loss at distance were not tested"
+  ],
+  "cost": {
+    "bytes": 12,
+    "latencyUs": 1570,
+    "freeHeapBytes": 23244
+  },
+  "sha256": "0aa8a586fee9f335"
+}
