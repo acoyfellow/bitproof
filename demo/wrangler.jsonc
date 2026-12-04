@@ -1,0 +1,10 @@
+{
+  "name": "bitproof-demo",
+  "account_id": "29db7c74093386544fed8046ef083a4b",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-08-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "bitproof.customer0.dev", "custom_domain": true }],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "rules": [{ "type": "CompiledWasm", "globs": ["**/*.wasm"] }]
+}

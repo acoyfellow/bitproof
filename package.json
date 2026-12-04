@@ -5,10 +5,16 @@
   "type": "module",
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "demo:build": "bun build demo/app.ts --target browser --minify --outfile demo/public/app.js",
+    "demo:dev": "bun run demo:build && cd demo && npx wrangler dev",
+    "demo:deploy": "bun run demo:build && cd demo && npx wrangler deploy"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "^5.8.0"
+  },
+  "exports": {
+    ".": "./src/index.ts"
   }
 }

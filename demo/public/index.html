@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bitproof: a policy you can prove, in 83 bytes</title>
+<meta name="description" content="Write an agent capability policy. Watch it get proven, compiled to WebAssembly, and verified in your browser.">
+<style>
+  :root { --bg:#0b0d10; --fg:#e6e8eb; --mut:#8a929c; --line:#22272e; --good:#3fb950; --bad:#f85149; --brand:#f6821f; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 ui-sans-serif,system-ui,sans-serif }
+  main { max-width:880px; margin:0 auto; padding:48px 20px 80px }
+  h1 { font-size:30px; margin:0 0 8px; letter-spacing:-.02em }
+  h2 { font-size:17px; margin:44px 0 10px }
+  p.lead { color:var(--mut); margin:0 0 28px; font-size:16px }
+  code, textarea, pre, .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px }
+  textarea { width:100%; min-height:150px; background:#111418; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:12px; resize:vertical }
+  button { background:var(--brand); color:#111; border:0; border-radius:6px; padding:9px 16px; font-weight:600; cursor:pointer; margin:10px 8px 0 0 }
+  button.ghost { background:transparent; color:var(--fg); border:1px solid var(--line) }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:16px }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:10px 12px }
+  .stat b { display:block; font-size:20px }
+  .stat span { color:var(--mut); font-size:12px }
+  pre { background:#111418; border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; white-space:pre-wrap; word-break:break-all }
+  table { width:100%; border-collapse:collapse; margin-top:8px }
+  td, th { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top }
+  th { color:var(--mut); font-weight:500; font-size:12px }
+  .ok { color:var(--good) } .no { color:var(--bad) } .mut { color:var(--mut) }
+  a { color:var(--brand) }
+</style>
+</head>
+<body>
+<main>
+  <h1>bitproof</h1>
+  <p class="lead">Write an agent capability policy. Your browser proves it with a SAT solver, compiles it to a tiny WebAssembly guard, checks every instruction, and then the same guard runs at the edge. No server-side magic in steps 1&ndash;3; view source.</p>
+
+  <h2>1. Policy</h2>
+  <p class="mut">One rule per line: <code>name: bits</code>. A request is blocked when <em>all</em> listed capability bits are set. Bits: 0 read_secret · 1 net_egress · 2 rm_rf · 3 priv_esc · 4 read_ssh · 5 archive · 6 remote_fetch · 7 decode.</p>
+  <textarea id="policy" spellcheck="false">no_secret_egress: 0,1
+no_destructive_fs: 2
+no_priv_escalation: 3
+no_ssh_key_archive: 4,5
+no_untrusted_eval_net: 6,7,1</textarea>
+  <button id="compile">Prove + compile</button>
+  <div id="out"></div>
+
+  <h2>2. Try to sneak past it</h2>
+  <p class="mut">Text filters read the command string. These two payloads beat our own 1 KB text model (receipt 017). The guard below never sees the string: it sees the capabilities the command actually uses when it runs.</p>
+  <table>
+    <thead><tr><th>payload</th><th>text model (recorded)</th><th>capabilities used</th><th>guard</th></tr></thead>
+    <tbody id="bypass"></tbody>
+  </table>
+
+  <h2>3. Same guard, at the edge</h2>
+  <p class="mut">Each step goes to a Cloudflare Worker running the 83 B guard plus 8 bytes of history for your session. Reading a secret is fine. Sending data out <em>after</em> reading one is not.</p>
+  <button class="ghost" data-mask="16">read file</button>
+  <button class="ghost" data-mask="2">net egress</button>
+  <button class="ghost" data-mask="1">read secret</button>
+  <button class="ghost" data-mask="2">net egress</button>
+  <button class="ghost" id="reset">reset</button>
+  <table><thead><tr><th>step</th><th>mask</th><th>policy</th><th>history</th><th>verdict</th><th>where</th></tr></thead><tbody id="edge"></tbody></table>
+
+  <h2>What this is not</h2>
+  <p class="mut">The proof covers the compiled policy over capability bits. It does not prove that whatever produces those bits is honest; that is why the guard sits on real capability calls, not on command text. Every number above has a receipt in <a href="https://github.com/acoyfellow/bitproof">the repo</a>, including the ones that failed.</p>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
