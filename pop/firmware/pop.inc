@@ -516,15 +516,16 @@ static uint8_t http_decide(const char *method, char *host, const char *path, uin
 }
 
 // ---------------- the PoP's own DNS server (UDP 53 on its AP): .pop zone + blocklist + kernels ----------------
-static int dns_answer(const uint8_t *q, int qlen, uint8_t *r, uint32_t ip, int nx) {
+// mode: 0 = A answer, 1 = NXDOMAIN, 2 = NODATA (NOERROR, 0 answers; required for AAAA/HTTPS queries on existing .pop names)
+static int dns_answer(const uint8_t *q, int qlen, uint8_t *r, uint32_t ip, int mode) {
     int i = 12;
     while (i < qlen && q[i]) i += q[i] + 1;
     int qend = i + 5;
     if (qend > qlen || qend > 280) return -1;
     memcpy(r, q, qend);
-    r[2] = 0x81; r[3] = nx ? 0x83 : 0x80;
-    r[4] = 0; r[5] = 1; r[6] = 0; r[7] = nx ? 0 : 1; r[8] = r[9] = r[10] = r[11] = 0;
-    if (nx) return qend;
+    r[2] = 0x81; r[3] = (mode == 1) ? 0x83 : 0x80;
+    r[4] = 0; r[5] = 1; r[6] = 0; r[7] = (mode == 0) ? 1 : 0; r[8] = r[9] = r[10] = r[11] = 0;
+    if (mode != 0) return qend;
     static const uint8_t a[] = { 0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x05, 0x00, 0x04 };
     memcpy(r + qend, a, sizeof(a));
     memcpy(r + qend + sizeof(a), &ip, 4);
@@ -546,10 +547,10 @@ static void pop_dns_task(void *arg) {
         uint8_t rules = dns_decide(q, n, ntohl(from.sin_addr.s_addr) ^ 0x5000, qn, &qt, NULL, NULL);
         N_AP_DNS++;
         int nl = strlen(qn), rl;
-        if (rules) rl = dns_answer(q, n, r, 0, qt != 1);                       // blocked: 0.0.0.0 (A) or NXDOMAIN
-        else if (nl > 4 && !strcmp(qn + nl - 4, ".pop") && qt == 1) {
+        if (rules) rl = dns_answer(q, n, r, 0, qt == 1 ? 0 : 1);               // blocked: 0.0.0.0 (A) or NXDOMAIN
+        else if (nl > 4 && !strcmp(qn + nl - 4, ".pop")) {
             uint32_t ip = zone_lookup(qn, NULL);
-            rl = dns_answer(q, n, r, ip, ip == 0);
+            rl = ip ? dns_answer(q, n, r, ip, qt == 1 ? 0 : 2) : dns_answer(q, n, r, 0, 1);
         } else rl = dns_answer(q, n, r, 0, 1);                                   // offline mini-internet: no upstream
         if (rl > 0) sendto(s, r, rl, 0, (struct sockaddr *)&from, fl);
     }
