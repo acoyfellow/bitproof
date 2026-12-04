@@ -5,7 +5,7 @@
   "verdict": "proven",
   "intent": "Shrink the per-session guard state from 8 B to 1 B and replace the wasm guard with one 256 B table, with an exhaustive proof that verdicts do not change, then run 100,000 sessions on one $15 0-PSRAM ESP32.",
   "execution": {
-    "device": "Linux workspace (bun v1.4.4) + MacBook Air M4 (clang, C==TS check) + M5StickC Plus #1 (ESP32-PICO-D4, 0 PSRAM, 240 MHz)",
+    "device": "Linux workspace (bun v1.4.4) + MacBook Air M4 (clang, C==TS check) + M5StickC Plus #1 (ESP32-PICO-D4, 0 PSRAM, 160 MHz)",
     "command": "bun experiments/22-compact-guard/run.ts && clang cstep.c (exhaustive step dump) && idf.py build flash + serial boot log"
   },
   "observed": {

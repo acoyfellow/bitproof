@@ -1,0 +1,112 @@
+{
+  "id": "023-kernel-adapter",
+  "experiment": "23-kernel-adapter",
+  "timestamp": "2026-12-04T02:40:00Z",
+  "verdict": "proven",
+  "intent": "Split the guard into a frozen kernel that reports which rules a call trips, plus a 1-byte adapter that selects enforced rules (LoRA-style layering). Prove every adapter value equals compiling that sub-policy, and measure on the ESP32 fleet.",
+  "execution": {
+    "device": "Linux workspace (bun v1.4.4) + MacBook Air M4 (clang, C==TS dump) + M5StickC Plus #1 (ESP32-PICO-D4, 0 PSRAM, 160 MHz)",
+    "command": "bun experiments/23-kernel-adapter/run.ts && clang kstep.c (exhaustive dump) && idf.py build flash + serial boot log"
+  },
+  "observed": {
+    "kernel": {
+      "SEEN": 81,
+      "R": 1024,
+      "N": 324,
+      "totalBytes": 1429,
+      "note": "next state depends only on which tracked caps the call uses (4 cases), so N is 81x4, not 81x256"
+    },
+    "adapterBytes": 1,
+    "stateBytesPerSession": 1,
+    "rules": [
+      "no_rm_rf",
+      "no_priv_esc",
+      "no_ssh_archive",
+      "no_secret_egress",
+      "no_fetch_then_exec"
+    ],
+    "proof": {
+      "method": "for each of 32 adapters: BFS over reachable (8-call history projected to tracked caps, kernel state) x 256 masks",
+      "adapters": 32,
+      "transitions": 536870912,
+      "mismatches": 0,
+      "abstractionConflicts": 0,
+      "maxReachableHistories": 65536,
+      "ms": 5843
+    },
+    "crossCheckVsCreateGuard": {
+      "subPolicies": 31,
+      "calls": 148800,
+      "mismatches": 0
+    },
+    "cMatchesTs": {
+      "triples": 663552,
+      "sha256_16": "bf17243ce1649280"
+    },
+    "bun": {
+      "sessions": 1000000,
+      "nsPerStep": 4.87,
+      "compare": {
+        "022": 11.5,
+        "createGuard": 50
+      }
+    },
+    "esp32SameBoot": {
+      "usPerStep400k": {
+        "014_8B_history_10k_sessions": 2.193,
+        "022_table": 0.49,
+        "023_kernel_flash": 0.375,
+        "023_kernel_ram": 0.262
+      },
+      "mixedUsPerStep800k": {
+        "022": 0.304,
+        "023_ram": 0.253
+      },
+      "caught": "10000/10000",
+      "falseDenials": 0,
+      "liveAdapterSwap": {
+        "0x1f": "10000/10000 caught",
+        "0x17 (no_secret_egress off)": "0/10000 caught",
+        "back to 0x1f": "10000/10000 caught",
+        "cost": "1-byte store, no rebuild"
+      },
+      "fleetScreen": {
+        "sessions": 100000,
+        "tickUs": 93680,
+        "drawUs": 35000,
+        "fps": 7.1,
+        "drawUsBeforeFastText": 351364,
+        "freeHeapBytes": 22196
+      },
+      "serial": [
+        "I (3910) bitproof-esp32: 023 KERNEL | kernel=1429 B adapter=1 B | 400k_steps flash=150160 us ram=104860 us | caught=10000/10000 fd=0 | adapter 0x17 caught=0 | back 0x1f caught=10000 | 800k_mixed=202666 us | free=17488 B",
+        "I (4040) bitproof-esp32: 022 COMPACT | sessions=100000 (100000 B, 1 B each) | table=256 B | 400k_steps=195889 us | caught=10000/10000 | fd=0 | 800k_mixed=243220 us | free=17488 B",
+        "I (4050) bitproof-esp32: 10K ACTORS LIVE ON ESP32 | actors=10000 (80KB) | 40k_steps=87708 us | caught=1000/1000 | fd=0 | sat131B=3/3_UNSAT (2812 us) | free=17488 B | bat=100%",
+        "I (6710) bitproof-esp32: FLEET t=25 tick=93688 us draw=34941 us adapter=0x1f blocked=19597 miss=0 free=22196",
+        "I (13720) bitproof-esp32: FLEET t=75 tick=93679 us draw=35211 us adapter=0x1f blocked=60895 miss=0 free=22196"
+      ]
+    }
+  },
+  "projected": [
+    "Per-tenant policy as 1 byte over a shared frozen kernel: 1M tenants = 1 MB of adapters, one 1.4 KB kernel",
+    "OTA policy change = 1 byte instead of a 256 B table or a wasm module"
+  ],
+  "realized": [
+    "ESP32: 0.262 us/step over 100,000 sessions (8.4x faster than 014, 1.87x faster than 022, same boot), 10,000/10,000 caught, 0 false denials",
+    "Live 1-byte adapter swap on silicon: rule off -> 0/10,000 caught, rule on -> 10,000/10,000",
+    "Kernel 1,429 B in RAM; equivalence for all 32 adapters proven over 537M transitions"
+  ],
+  "constraintCleared": "Policy changes no longer need a rebuild or a new proof: one frozen 1.4 KB kernel, proven once for every adapter value; 8.4x faster per step than receipt 014 on the same $15 chip",
+  "limits": [
+    "The adapter can only switch rules the kernel tracks; a new `first` capability needs a new kernel",
+    "Kernel supports <= 6 rules and <= 2 tracked `first` caps (1 B state)",
+    "Fleet tick (93.7 ms) is mostly the synthetic traffic generator hashing every session; the kernel step is ~26 ms of it",
+    "Screen fps measured from serial timing; nobody watched the LCD for this receipt"
+  ],
+  "cost": {
+    "bytes": 1429,
+    "latencyUs": 0.262,
+    "freeHeapBytes": 17488
+  },
+  "sha256": "ec76bbb502f15b92"
+}
