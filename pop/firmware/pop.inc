@@ -712,7 +712,7 @@ static void handle_line(char *l) {
         while (p[0] && p[1] && len < (int)sizeof(PKT)) { int a = hexval(p[0]), b = hexval(p[1]); if (a < 0 || b < 0) break; PKT[len++] = (a << 4) | b; p += 2; }
         int qt = 0; uint8_t caps = 0; uint32_t us = 0;
         uint8_t rules = dns_decide(PKT, len, cl, QNAME, &qt, &caps, &us);
-        n = snprintf(out, on, "@D %lu %d %02x %02x %lu\n", seq, rules ? 1 : 0, rules, caps, (unsigned long)us);
+        n = snprintf(out, on, "@D %lu %d %02x %02x %lu %02x\n", seq, rules ? 1 : 0, rules, caps, (unsigned long)us, st[(uint16_t)(cl % DNS_CLIENTS)]);
     } else if (l[0] == 'H' && l[1] == ' ') {                  // H <seq> <client> <METHOD> <host> <path>
         char *p = l + 2;
         unsigned long seq = strtoul(p, &p, 10), cl = strtoul(p, &p, 10);
@@ -721,7 +721,7 @@ static void handle_line(char *l) {
         if (!path) path = "-";
         uint8_t caps = 0; uint32_t us = 0;
         uint8_t rules = http_decide(method, host, path, cl, &caps, &us);
-        n = snprintf(out, on, "@H %lu %d %02x %02x %lu\n", seq, rules ? 1 : 0, rules, caps, (unsigned long)us);
+        n = snprintf(out, on, "@H %lu %d %02x %02x %lu %02x\n", seq, rules ? 1 : 0, rules, caps, (unsigned long)us, st[HTTP_BASE + (uint16_t)(cl % HTTP_AGENTS)]);
     } else if (l[0] == 'A' && l[1] == ' ') {                  // A <dns adapter> <http adapter>, pushed to every PoP
         char *p = l + 2;
         DK_AD = (uint8_t)strtoul(p, &p, 16) & DK_ALL;
@@ -752,6 +752,24 @@ static void handle_line(char *l) {
         pop_send_frame(POP_MSG_PING, 0, s, 0);
         for (int i = 0; i < 20 && PING_GOT_SEQ != s; i++) vTaskDelay(1);
         n = snprintf(out, on, "@P %ld %04X %d\n", (long)PING_RTT_US, (unsigned)PEER_ID, (int)PEER_RSSI);
+    } else if (l[0] == 'U' && l[1] == ' ') {                  // U <kind> <client> <val>: state from another edge, relayed over ESP-NOW
+        char *p = l + 2;
+        int kind = strtol(p, &p, 10); unsigned long cl = strtoul(p, &p, 10); int v = strtol(p, &p, 16);
+        uint16_t cid = (uint16_t)(cl % DNS_CLIENTS);
+        st[(kind ? HTTP_BASE : 0) + cid] = (uint8_t)v;
+        pop_send_frame(POP_MSG_STATE, kind ? 1 : 0, cid, (uint8_t)v);
+        char lbl[23]; snprintf(lbl, sizeof(lbl), "%c#%u=%u <-CLOUD", kind ? 'H' : 'D', (unsigned)cid, (unsigned)v);
+        ev_push('S', 0, 0, lbl);
+        n = snprintf(out, on, "@U %d %u %02x\n", kind, (unsigned)cid, v);
+    } else if (l[0] == 'B' && l[1] == ' ') {                  // B <kind> <client>: ban from another edge, relayed over ESP-NOW
+        char *p = l + 2;
+        int kind = strtol(p, &p, 10); unsigned long cl = strtoul(p, &p, 10);
+        uint16_t cid = (uint16_t)(cl % DNS_CLIENTS);
+        st[RATE_BASE + (kind ? HTTP_BASE : 0) + cid] = (now_sec4() << 4) | 0xF;
+        pop_send_frame(POP_MSG_BAN, kind ? 1 : 0, cid, 0);
+        char lbl[23]; snprintf(lbl, sizeof(lbl), "BAN %c#%u <-CLOUD", kind ? 'H' : 'D', (unsigned)cid);
+        ev_push('B', RULE_RATE, 1, lbl);
+        n = snprintf(out, on, "@B %d %u\n", kind, (unsigned)cid);
     } else if (l[0] == 'L' && l[1] == ' ') {                  // L <requests per second>, 1..14
         int v = atoi(l + 2); if (v < 1) v = 1; if (v > 14) v = 14;
         RATE_LIMIT = v;

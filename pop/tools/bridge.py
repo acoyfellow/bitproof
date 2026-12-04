@@ -9,7 +9,7 @@ Auto-discovers /dev/cu.usbserial-* (or pass explicit ports as args).
             /kill?pop=0 (holds EN low through RTS: the chip is off) | /revive?pop=0 | /cmd?pop=0&line=T
 Every decision is appended to /tmp/pocket.jsonl.
 """
-import base64, glob, http.server, json, select, socket, socketserver, sys, threading, time, urllib.parse, zlib
+import base64, glob, http.server, json, os, select, socket, socketserver, ssl, sys, threading, time, urllib.parse, urllib.request, zlib
 import serial
 
 LOG = open("/tmp/pocket.jsonl", "a", buffering=1)
@@ -95,7 +95,7 @@ class Stick:
                 return time.time() - t
         return -1
 
-    def decide(self, kind, client, payload, timeout=1.0):
+    def decide(self, kind, client, payload, timeout=1.0, label=""):
         if self.killed:
             self.alive = False
             return None
@@ -107,13 +107,76 @@ class Stick:
         if not r:
             self.alive = False
             return None
-        return {
+        d = {
             "pop": self.idx, "popId": self.pop_id, "block": r[2] == "1",
             "rules": int(r[3], 16), "caps": int(r[4], 16), "stickUs": int(r[5]), "rttUs": round(rtt),
         }
+        if len(r) > 6: d["state"] = int(r[6], 16)
+        CLOUD.observe(kind, client, d, label or payload[:60])
+        return d
 
 
 STICKS = []
+
+
+class Cloud:
+    """Edge sync with the cloud PoP (pop/cloud). Pushes stick state changes + bans, pulls the cloud's and other edges'.
+    Off unless POP_CLOUD is set, e.g. POP_CLOUD=https://pop.customer0.dev"""
+    def __init__(self, base, edge="air"):
+        self.base, self.edge, self.since = base.rstrip("/") if base else "", edge, 0
+        self.known, self.banned, self.out, self.lock = {}, {}, [], threading.Lock()
+        self.stats = {"pushed": 0, "pulled": 0, "rounds": 0, "errors": 0, "lastRttMs": None, "applied": []}
+        self.ctx = ssl.create_default_context()
+        try:
+            import certifi; self.ctx = ssl.create_default_context(cafile=certifi.where())
+        except Exception: pass
+
+    def observe(self, kind, client, d, label):
+        if not self.base: return
+        k = 1 if kind == "H" else 0; c = client % 25000
+        with self.lock:
+            if "state" in d and self.known.get((k, c), 0) != d["state"]:
+                self.known[(k, c)] = d["state"]
+                self.out.append({"type": "s", "kind": k, "client": c, "val": d["state"], "name": label})
+            if d["rules"] & RULE_RATE and time.time() - self.banned.get((k, c), 0) > 8:
+                self.banned[(k, c)] = time.time()
+                self.out.append({"type": "b", "kind": k, "client": c, "val": 0, "name": label})
+
+    def apply(self, ev):
+        live = [s for s in STICKS if s.alive and not s.killed]
+        if not live: return
+        k, c = ev["kind"], ev["client"] % 25000
+        if ev["type"] == "s":
+            self.known[(k, c)] = ev["val"]
+            live[0].raw(f"U {k} {c} {ev['val']:02x}", "@U", timeout=0.5)
+        else:
+            self.banned[(k, c)] = time.time()
+            live[0].raw(f"B {k} {c}", "@B", timeout=0.5)
+        self.stats["applied"] = (self.stats["applied"] + [{"t": time.time(), **ev}])[-20:]
+
+    def loop(self):
+        while self.base:
+            with self.lock: push, self.out = self.out[:200], self.out[200:]
+            body = json.dumps({"edge": self.edge, "since": self.since, "push": push}).encode()
+            t0 = time.perf_counter()
+            try:
+                req = urllib.request.Request(self.base + "/sync", body, {"content-type": "application/json", "user-agent": "bitproof-pop-bridge"})
+                r = json.loads(urllib.request.urlopen(req, timeout=5, context=self.ctx).read())
+                self.stats["lastRttMs"] = round((time.perf_counter() - t0) * 1000, 1)
+                self.stats["pushed"] += len(push); self.stats["rounds"] += 1
+                for i, v in r.get("snapshot", []):
+                    self.apply({"type": "s", "kind": 1 if i >= 25000 else 0, "client": i % 25000, "val": v, "origin": "snapshot"})
+                for ev in r.get("events", []):
+                    self.apply(ev); self.stats["pulled"] += 1
+                self.since = r.get("seq", self.since)
+            except Exception as e:
+                self.stats["errors"] += 1; self.stats["lastError"] = str(e)[:120]
+                with self.lock: self.out = push + self.out
+                time.sleep(1)
+            time.sleep(0.2)
+
+
+CLOUD = Cloud(os.environ.get("POP_CLOUD", ""), os.environ.get("POP_EDGE", "air"))
 
 
 class Anycast:
@@ -125,13 +188,13 @@ class Anycast:
         n = len(STICKS)
         return [STICKS[(client + k) % n] for k in range(n)]
 
-    def decide(self, kind, client, payload):
+    def decide(self, kind, client, payload, label=""):
         tried = []
         for st in self.order(client):
             if not st.alive and tried == [] and any(s.alive for s in STICKS if s is not st):
                 tried.append(st.pop_id + ":down")
                 continue
-            d = st.decide(kind, client, payload, timeout=0.6)
+            d = st.decide(kind, client, payload, timeout=0.6, label=label)
             if d is not None:
                 d["anycast"] = True
                 d["failover"] = tried
@@ -190,7 +253,7 @@ def make_dns_handler(stick):
             except Exception:
                 return
             client = (ecs if ecs is not None else zlib.crc32(self.client_address[0].encode())) % 50000
-            d = stick.decide("D", client, pkt.hex())
+            d = stick.decide("D", client, pkt.hex(), label=name)
             if d is None: return
             if d["block"] and d["rules"] & RULE_RATE:
                 resp = pkt[:2] + b"\x81\x85" + pkt[4:6] + bytes(6) + pkt[12:qend]   # REFUSED
@@ -296,6 +359,8 @@ class Ctl(http.server.BaseHTTPRequestHandler):
             else: r = [s.raw("R", "@R") for s in STICKS]
         elif u.path == "/ping":
             r = st.ping()
+        elif u.path == "/cloud":
+            r = dict(CLOUD.stats, base=CLOUD.base, edge=CLOUD.edge, since=CLOUD.since)
         elif u.path == "/pops":
             r = [dict(s.stats(), alive=s.alive, killed=s.killed) if not s.killed else {"pop": s.idx, "popId": s.pop_id, "alive": False, "killed": True} for s in STICKS]
         elif u.path == "/kill":
@@ -322,6 +387,7 @@ if __name__ == "__main__":
     STICKS = [Stick(i, p) for i, p in enumerate(ports)]
     ANY = Anycast()
     threading.Thread(target=health_loop, daemon=True).start()
+    if CLOUD.base: threading.Thread(target=CLOUD.loop, daemon=True).start()
     srvs = [
         TUDP(("127.0.0.1", 5300), make_dns_handler(ANY)),
         TTCP(("127.0.0.1", 8899), make_proxy_handler(ANY)),

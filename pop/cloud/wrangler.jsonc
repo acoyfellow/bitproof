@@ -1,0 +1,11 @@
+{
+  "name": "bitproof-pop",
+  "account_id": "29db7c74093386544fed8046ef083a4b",
+  "main": "worker.ts",
+  "compatibility_date": "2025-08-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "pop.customer0.dev", "custom_domain": true }],
+  "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": false }, { "type": "Text", "globs": ["**/*.html"], "fallthrough": false }],
+  "durable_objects": { "bindings": [{ "name": "EDGE", "class_name": "Edge" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Edge"] }]
+}
