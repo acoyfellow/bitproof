@@ -1,0 +1,11 @@
+{
+  "deny": {
+    "no_rm_rf": ["rm_rf"],
+    "no_priv_esc": ["priv_esc"],
+    "no_ssh_archive": ["read_ssh", "archive"]
+  },
+  "denyAfter": {
+    "no_secret_egress": { "first": "read_secret", "then": "net_egress" },
+    "no_fetch_then_exec": { "first": "remote_fetch", "then": "exec" }
+  }
+}

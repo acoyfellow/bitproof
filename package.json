@@ -1,7 +1,6 @@
 {
   "name": "bitproof",
-  "version": "0.0.1",
-  "private": true,
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "test": "bun test",
@@ -16,5 +15,14 @@
   },
   "exports": {
     ".": "./src/index.ts"
+  },
+  "description": "Proven WebAssembly capability guard for agent tool calls, with 8 bytes of per-session history.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/acoyfellow/bitproof"
+  },
+  "bin": {
+    "bitproof": "./src/cli.ts"
   }
 }

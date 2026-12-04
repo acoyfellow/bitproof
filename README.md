@@ -1,6 +1,61 @@
 # bitproof
 
-**Proof-carrying micro-models (`<8 KB`, `0` multiplies) that prove their own safety boundaries locally (`<1 ms` Z3 UNSAT) and hot-swap in `0.13 µs` on `workerd` or `9 µs` in WebAssembly on a $15 0-PSRAM ESP32.**
+Block agent tool calls by what they do, not what they say.
+
+bitproof checks the capabilities each tool call uses (`read_secret`, `net_egress`, `rm_rf`, ...). It keeps the last 8 calls in 8 bytes, so it can block "send data out after reading a secret." A DPLL SAT solver proves the deny rules, and they compile to a small WebAssembly guard. Live demo: https://bitproof.customer0.dev
+
+## Install
+
+```bash
+bun add github:acoyfellow/bitproof
+```
+
+Bun and Cloudflare Workers (wrangler bundles the TypeScript). No npm package. No dependencies.
+
+## Use
+
+```ts
+import { createGuard } from "bitproof";
+
+const guard = createGuard({
+  deny: { no_rm_rf: ["rm_rf"], no_ssh_archive: ["read_ssh", "archive"] },
+  denyAfter: { no_secret_egress: { first: "read_secret", then: "net_egress" } },
+});
+
+// in your tool executor, before the real call:
+const v = guard.check(session.state, ["net_egress"]);
+if (!v.allow) return { error: `blocked by ${v.rule}` };
+session.state = v.state; // [hi, lo], JSON-safe, 8 bytes
+```
+
+`createGuard` throws if the DPLL proof fails, the opcode check fails, or the wasm disagrees with the policy on any of the 256 inputs. `check` throws on an unknown capability name.
+
+## Cloudflare Workers
+
+Workers forbid runtime wasm compile. Build the module once and import it:
+
+```bash
+bunx bitproof build policy.json guard.wasm
+# guard.wasm: 63 B | 3/3 deny rules UNSAT | 18 opcodes, 0 violations | 0/256 wrong
+```
+
+```ts
+import guardWasm from "./guard.wasm"; // wrangler rule: CompiledWasm
+const guard = createGuard(policy, { module: guardWasm });
+```
+
+Keep state in one Durable Object per agent session. See [`demo/worker.ts`](demo/worker.ts); the live demo runs it.
+
+## Limits
+
+- You map tool calls to capabilities. That mapping is the security boundary. Do it in the host, from the real call, not from model text.
+- The proof covers `deny` rules. `denyAfter` rules are plain JS, tested against a reference model on 20,000 random sequences (`test/guard.test.ts`), not SAT-proven.
+- 8 capabilities, 8 calls of history.
+- Measured: ~50 ns per `check` in Bun (2M calls); `createGuard` ~3 ms.
+
+---
+
+# Research log
 
 ## 1. What pain this removes
 Tiny edge guardrails (`Warden`, `03-frozen-ternary`) are fast, but fail in four ways:
