@@ -11,7 +11,7 @@ import base64, json, select, socket, socketserver, threading, time, urllib.parse
 import serial
 
 PORT = "/dev/cu.usbserial-7952011438"
-FAST_BAUD = int(sys.argv[1]) if len(sys.argv) > 1 else 921600
+FAST_BAUD = int(sys.argv[1]) if len(sys.argv) > 1 else 115200
 LOG = open("/tmp/pocket.jsonl", "a", buffering=1)
 DNS_RULES = ["no_blocklist", "no_internal_then_tunnel", "no_tunnel_then_txt"]
 HTTP_RULES = ["no_cloud_metadata", "no_blocklist", "no_secret_egress"]
