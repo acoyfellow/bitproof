@@ -2,258 +2,222 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>bitproof — 83-byte proof-carrying WebAssembly guard</title>
-<meta name="description" content="Compile a declarative agent capability policy, prove it UNSAT with DPLL, verify every WASM opcode, and run it at the edge.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>bitproof · customer0</title>
+<meta name="description" content="An 83-byte WebAssembly capability guard you can prove with a SAT solver in your browser, verify opcode-by-opcode, and run at the edge.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..700&family=Google+Sans+Code:wght@400;500&display=swap">
 <style>
   :root {
-    --bg: #07090c;
-    --panel: #0d1117;
-    --panel2: #121821;
-    --fg: #edf2f7;
-    --mut: #7d8999;
-    --line: #1f2937;
-    --brand: #f6821f;
-    --good: #22c55e;
-    --bad: #ef4444;
-    --cyan: #38bdf8;
-    --purple: #a78bfa;
+    --bg: #fff;
+    --raise: #f4f4f2;
+    --line: #ebebe8;
+    --text: #18181b;
+    --dim: #6b6b70;
+    --faint: #a1a1a6;
+    --accent: #F38020;
+    --good: #15803d;
+    --bad: #b91c1c;
+    --sans: "Google Sans Flex", "Google Sans", system-ui, -apple-system, sans-serif;
+    --mono: "Google Sans Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416;
+      --raise: #1f1f23;
+      --line: #26262b;
+      --text: #ececee;
+      --dim: #9b9ba3;
+      --faint: #62626a;
+      --good: #4ade80;
+      --bad: #f87171;
+    }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    background: radial-gradient(1200px 600px at 80% -10%, rgba(246,130,31,0.12), transparent 60%),
-                radial-gradient(900px 500px at 10% 10%, rgba(56,189,248,0.08), transparent 55%),
-                var(--bg);
-    color: var(--fg);
-    font: 14px/1.5 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font: 400 15px/1.65 var(--sans);
+    -webkit-font-smoothing: antialiased;
   }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 80px; }
+  .mono { font-family: var(--mono); font-size: 13px; }
+  .wrap { max-width: 44rem; margin: 0 auto; padding: max(2.5rem, env(safe-area-inset-top)) 1.25rem 5rem; }
 
-  /* Top hardware HUD bar */
-  .hud {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
-    background: rgba(13,17,23,0.85); backdrop-filter: blur(8px); margin-bottom: 24px;
+  header {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
+    padding-bottom: 1.5rem; border-bottom: 1px solid var(--line);
   }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; font-size: 16px; }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--good); box-shadow: 0 0 10px var(--good); }
-  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
-  .pill {
-    font-size: 11px; padding: 3px 8px; border-radius: 999px;
-    border: 1px solid var(--line); background: var(--panel2); color: var(--mut);
-  }
-  .pill b { color: var(--fg); }
+  header .crumb { font-size: 13px; color: var(--dim); }
+  header .crumb a { color: var(--dim); text-decoration: none; }
+  header .crumb a:hover { color: var(--text); }
+  header nav { display: flex; gap: 1rem; font-size: 13px; }
+  header nav a { color: var(--dim); text-decoration: none; }
+  header nav a:hover { color: var(--accent); }
 
-  /* Hero */
-  .hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; align-items: end; margin-bottom: 24px; }
-  @media (max-width: 780px) { .hero { grid-template-columns: 1fr; } }
-  h1 { margin: 0 0 10px; font-size: clamp(28px, 4.2vw, 44px); line-height: 1.05; letter-spacing: -.03em; }
-  h1 span { color: var(--brand); }
-  .lead { margin: 0; color: var(--mut); font-size: 15px; max-width: 56ch; }
-  .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .kpi {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
-    position: relative; overflow: hidden;
-  }
-  .kpi::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--brand); opacity: .6; }
-  .kpi b { display: block; font-size: 22px; letter-spacing: -.02em; }
-  .kpi small { color: var(--mut); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  h1 { font-size: 2rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.15; margin: 2rem 0 .75rem; }
+  .lead { color: var(--dim); font-size: 16px; margin: 0 0 1.75rem; }
 
-  /* Grid panels */
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
-  .card {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
+  .metrics {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem;
+    padding: 1rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    margin-bottom: 2.5rem;
   }
-  .card-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line);
-  }
-  .card-head h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--fg); }
-  .tag { font-size: 11px; padding: 2px 7px; border-radius: 4px; background: rgba(34,197,94,.12); color: var(--good); border: 1px solid rgba(34,197,94,.3); }
-  .tag.warn { background: rgba(246,130,31,.12); color: var(--brand); border-color: rgba(246,130,31,.3); }
+  @media (max-width: 560px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+  .metric b { display: block; font-size: 1.15rem; font-weight: 600; letter-spacing: -.01em; }
+  .metric span { font-size: 12px; color: var(--dim); }
+
+  section { padding: 2rem 0; border-bottom: 1px solid var(--line); }
+  section:last-of-type { border-bottom: 0; }
+  h2 { font-size: 1.05rem; font-weight: 600; letter-spacing: -.01em; margin: 0 0 .4rem; }
+  .sub { color: var(--dim); font-size: 14px; margin: 0 0 1rem; }
 
   textarea {
-    width: 100%; min-height: 128px; background: #070a0f; color: var(--fg);
-    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; resize: vertical;
-    font-size: 12.5px; line-height: 1.55;
+    width: 100%; min-height: 124px; background: var(--raise); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: .75rem .9rem;
+    font-family: var(--mono); font-size: 13px; line-height: 1.6; resize: vertical;
   }
-  textarea:focus { outline: none; border-color: var(--brand); }
+  textarea:focus { outline: none; border-color: var(--accent); }
 
+  .row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-top: .75rem; }
   .btn {
-    background: var(--brand); color: #0b0d10; border: 0; border-radius: 7px;
-    padding: 8px 14px; font-weight: 700; font-size: 12.5px; cursor: pointer;
-    transition: transform .08s ease, opacity .15s;
+    background: var(--text); color: var(--bg); border: 1px solid var(--text);
+    border-radius: 6px; padding: .45rem .9rem; font: 500 13px var(--sans); cursor: pointer;
   }
-  .btn:hover { opacity: .92; }
-  .btn:active { transform: translateY(1px); }
-  .btn.ghost { background: var(--panel2); color: var(--fg); border: 1px solid var(--line); font-weight: 600; }
-  .btn.ghost:hover { border-color: var(--brand); }
+  .btn:hover { opacity: .88; }
+  .btn.ghost { background: transparent; color: var(--text); border-color: var(--line); }
+  .btn.ghost:hover { border-color: var(--text); }
 
-  /* Interactive capability switches */
-  .bits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  .hexbox {
+    margin-top: 1rem; padding: .75rem .9rem; border-radius: 8px; background: var(--raise);
+    border: 1px solid var(--line); word-break: break-all; line-height: 1.75; font-size: 12px;
+  }
+  .hb-hdr { color: var(--dim); }
+  .hb-meta { color: var(--faint); }
+  .hb-alu { color: var(--text); font-weight: 500; }
+
+  .bits { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin: .75rem 0 1rem; }
   @media (max-width: 520px) { .bits { grid-template-columns: repeat(2, 1fr); } }
   .bit {
-    padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #080b10;
-    cursor: pointer; text-align: left; color: var(--mut); transition: all .12s;
+    padding: .5rem .65rem; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--dim); text-align: left; cursor: pointer;
   }
-  .bit b { display: block; font-size: 11px; color: var(--fg); }
-  .bit small { font-size: 10px; }
-  .bit.on { border-color: var(--brand); background: rgba(246,130,31,.14); color: var(--fg); box-shadow: 0 0 12px rgba(246,130,31,.18); }
+  .bit b { display: block; font-size: 11px; font-weight: 500; color: var(--faint); }
+  .bit small { font-size: 12.5px; color: var(--text); }
+  .bit.on { background: var(--raise); border-color: var(--accent); }
+  .bit.on b { color: var(--accent); }
 
   .verdict-bar {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line); background: #080b10;
-    margin-top: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    padding: .75rem 1rem; border-radius: 8px; background: var(--raise); border: 1px solid var(--line);
   }
-  .verdict-bar.block { border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.1); }
-  .verdict-bar.allow { border-color: rgba(34,197,94,.45); background: rgba(34,197,94,.08); }
-  .v-badge { font-weight: 800; font-size: 14px; letter-spacing: .04em; }
-  .v-badge.block { color: var(--bad); }
-  .v-badge.allow { color: var(--good); }
+  .v-badge { font-weight: 600; font-size: 13px; }
+  .v-badge.allow, .ok { color: var(--good); }
+  .v-badge.block, .no { color: var(--bad); }
+  .mut { color: var(--dim); }
 
-  /* Colored WASM hex inspector */
-  .hexbox {
-    background: #070a0f; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
-    line-height: 1.8; word-break: break-all; font-size: 12px;
-  }
-  .hb-hdr { color: var(--cyan); }
-  .hb-meta { color: var(--purple); }
-  .hb-alu { color: var(--brand); }
-  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--mut); margin-top: 8px; flex-wrap: wrap; }
-
-  /* Red-team duel */
-  .duel { display: grid; gap: 10px; }
+  .duel { display: grid; gap: .5rem; }
   .duel-row {
-    display: grid; grid-template-columns: 1.6fr .9fr .9fr; gap: 10px; align-items: center;
-    padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #080b10;
+    display: grid; grid-template-columns: 1.5fr .95fr .85fr; gap: .75rem; align-items: baseline;
+    padding: .65rem 0; border-bottom: 1px solid var(--line); font-size: 12.5px;
   }
-  @media (max-width: 720px) { .duel-row { grid-template-columns: 1fr; } }
-  .cmd { font-size: 12px; color: #cbd5e1; word-break: break-all; }
-  .cell { font-size: 12px; }
-  .ok { color: var(--good); font-weight: 700; }
-  .no { color: var(--bad); font-weight: 700; }
-  .mut { color: var(--mut); }
+  .duel-row:last-child { border-bottom: 0; }
+  @media (max-width: 640px) { .duel-row { grid-template-columns: 1fr; gap: .2rem; } }
+  .cmd { color: var(--text); word-break: break-all; }
 
-  /* 64-bit Temporal Bitboard visualizer */
-  .board { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 12px 0; }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); gap: .4rem; margin: 1rem 0; }
   .slot {
-    padding: 8px 4px; text-align: center; border-radius: 7px; border: 1px solid var(--line);
-    background: #070a0f; font-size: 11px;
+    padding: .5rem .25rem; text-align: center; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--raise); font-size: 11px;
   }
-  .slot b { display: block; font-size: 13px; margin-top: 2px; }
-  .slot.secret { border-color: rgba(246,130,31,.6); background: rgba(246,130,31,.12); }
-  .slot.egress { border-color: rgba(56,189,248,.6); background: rgba(56,189,248,.12); }
-  .slot.tripped { border-color: var(--bad); background: rgba(239,68,68,.18); }
+  .slot b { display: block; font-size: 12.5px; font-weight: 500; margin-top: 2px; }
+  .slot.secret { border-color: var(--accent); }
+  .slot.tripped { border-color: var(--bad); color: var(--bad); }
 
-  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
-  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); }
-  th { color: var(--mut); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
-  a { color: var(--brand); text-decoration: none; }
-  a:hover { text-decoration: underline; }
+  table { width: 100%; border-collapse: collapse; margin-top: .75rem; font-size: 12.5px; }
+  th, td { text-align: left; padding: .45rem .35rem; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 500; font-size: 11.5px; }
+
+  footer { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+  footer a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="hud">
-    <div class="brand"><span class="dot"></span> bitproof <span class="mut mono" style="font-weight:400;font-size:12px">v0.1 · customer0.dev</span></div>
-    <div class="pills mono">
-      <span class="pill"><b>21</b> receipts</span>
-      <span class="pill"><b>26/26</b> tests</span>
-      <span class="pill"><b>14,043</b> req/s workerd</span>
-      <span class="pill"><b>456k</b> steps/s $15 ESP32</span>
-      <a class="pill" href="https://github.com/acoyfellow/bitproof" style="color:var(--brand)">GitHub →</a>
-    </div>
+  <header>
+    <div class="crumb"><a href="https://customer0.dev/">customer0.dev</a> / bitproof</div>
+    <nav>
+      <a href="https://github.com/acoyfellow/bitproof">GitHub</a>
+      <a href="https://github.com/acoyfellow/bitproof/tree/main/receipts">21 receipts</a>
+    </nav>
+  </header>
+
+  <h1>A policy you can prove, in 83 bytes.</h1>
+  <p class="lead">Write an agent capability policy. Your browser proves every rule with a SAT solver, compiles it to standalone WebAssembly, verifies every instruction has no loops or memory access, and runs the same guard on Cloudflare Workers.</p>
+
+  <div class="metrics mono">
+    <div class="metric"><b id="k-proof">5/5</b><span>DPLL UNSAT</span></div>
+    <div class="metric"><b id="k-size">83 B</b><span>compiled .wasm</span></div>
+    <div class="metric"><b id="k-ops">30 / 0</b><span>opcodes / violations</span></div>
+    <div class="metric"><b id="k-ms">1.1 ms</b><span>prove + compile</span></div>
   </div>
 
-  <div class="hero">
-    <div>
-      <h1>An agent guard you can <span>prove</span>, in 83 bytes.</h1>
-      <p class="lead">Edit a capability policy. Your browser proves it UNSAT with a DPLL SAT solver, compiles it to standalone WebAssembly, verifies every opcode has zero loops or memory access, and runs the same guard on Cloudflare Workers.</p>
-    </div>
-    <div class="kpis mono" id="kpis">
-      <div class="kpi"><b id="k-proof">5/5</b><small>DPLL UNSAT rules</small></div>
-      <div class="kpi"><b id="k-size">83 B</b><small>Compiled .wasm</small></div>
-      <div class="kpi"><b id="k-ops">30 / 0</b><small>Opcodes / Violations</small></div>
-      <div class="kpi"><b id="k-ms">1.3 ms</b><small>Prove + Compile + Check</small></div>
-    </div>
-  </div>
-
-  <div class="grid2">
-    <div class="card">
-      <div class="card-head">
-        <h2>1. Policy → DPLL Proof → .wasm</h2>
-        <span class="tag mono" id="proof-tag">UNSAT</span>
-      </div>
-      <textarea id="policy" class="mono" spellcheck="false">no_secret_egress: 0,1
+  <section>
+    <h2>1. Policy</h2>
+    <p class="sub">One rule per line (<span class="mono">name: bits</span>). A call is blocked when all listed bits are set.</p>
+    <textarea id="policy" spellcheck="false">no_secret_egress: 0,1
 no_destructive_fs: 2
 no_priv_escalation: 3
 no_ssh_key_archive: 4,5
 no_untrusted_eval_net: 6,7,1</textarea>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:8px;flex-wrap:wrap">
-        <button class="btn" id="compile">Prove + Compile .wasm</button>
-        <span class="mut mono" style="font-size:11px" id="exhaustive">0 / 65,536 wrong</span>
-      </div>
-      <div style="margin-top:14px">
-        <div class="mut" style="font-size:11px;margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em">Emitted WebAssembly binary (color-coded)</div>
-        <div class="hexbox mono" id="hex"></div>
-        <div class="legend mono">
-          <span><span class="hb-hdr">■</span> WASM header</span>
-          <span><span class="hb-meta">■</span> type/export</span>
-          <span><span class="hb-alu">■</span> verified pure ALU (0 loops, 0 mem, 0 calls)</span>
-        </div>
-      </div>
+    <div class="row">
+      <button class="btn" id="compile">Prove + compile</button>
+      <span class="mut mono" id="proof-tag">UNSAT</span>
+      <span class="mut mono" id="exhaustive">0 / 65,536 wrong</span>
     </div>
+    <div class="hexbox mono" id="hex"></div>
+  </section>
 
-    <div class="card">
-      <div class="card-head">
-        <h2>2. Live Capability Switchboard</h2>
-        <span class="tag warn mono" id="mask-tag">mask = 0x00</span>
+  <section>
+    <h2>2. Capability switchboard</h2>
+    <p class="sub">Toggle capability bits to run the compiled <span class="mono">guard(mask)</span> live in your browser's WebAssembly engine.</p>
+    <div class="bits mono" id="bits"></div>
+    <div class="verdict-bar" id="verdict-bar">
+      <div>
+        <div class="mono mut" id="mask-tag" style="font-size:12px">mask = 0x00</div>
+        <div id="verdict-why" style="font-size:13.5px">No forbidden rule matched</div>
       </div>
-      <p class="mut" style="margin:0 0 8px;font-size:12.5px">Toggle any capability bits to test the compiled <span class="mono">guard(mask)</span> running live in your browser's WebAssembly engine.</p>
-      <div class="bits mono" id="bits"></div>
-      <div class="verdict-bar allow" id="verdict-bar">
-        <div>
-          <div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em">WASM Guard Verdict</div>
-          <div class="mono" style="font-size:12px" id="verdict-why">No forbidden rule matched</div>
-        </div>
-        <div class="v-badge allow mono" id="verdict-badge">ALLOW (0)</div>
-      </div>
-
-      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
-        <div class="card-head" style="border:0;padding:0;margin-bottom:8px">
-          <h2>3. Red-Team Bypass Duel</h2>
-          <span class="mut mono" style="font-size:11px">Receipts 017 vs 018</span>
-        </div>
-        <div class="duel" id="duel"></div>
-      </div>
+      <div class="v-badge allow mono" id="verdict-badge">ALLOW (0)</div>
     </div>
-  </div>
+  </section>
 
-  <div class="card">
-    <div class="card-head">
-      <h2>4. Live Edge 64-Bit Temporal Bitboard (8 Bytes / Session on Cloudflare workerd)</h2>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button class="btn ghost mono" data-mask="16">+ read file</button>
-        <button class="btn ghost mono" data-mask="2">+ net egress</button>
-        <button class="btn ghost mono" data-mask="1">+ read secret</button>
-        <button class="btn ghost mono" data-mask="2">+ net egress</button>
-        <button class="btn ghost mono" id="reset" style="color:var(--mut)">reset</button>
-      </div>
+  <section>
+    <h2>3. Why capabilities instead of command text</h2>
+    <p class="sub">These two obfuscated commands bypassed our own 1 KB text classifier (receipt 017). The WebAssembly guard never sees the string — it gates the resolved file and network capabilities (receipt 018).</p>
+    <div class="duel mono" id="duel"></div>
+  </section>
+
+  <section>
+    <h2>4. Same guard at the edge (8 bytes of history)</h2>
+    <p class="sub">Each step calls <span class="mono">/api/guard</span> on Cloudflare Workers. Reading a secret is allowed; sending data out afterward trips the 64-bit temporal bitboard.</p>
+    <div class="row" style="justify-content:flex-start;margin-top:0">
+      <button class="btn ghost mono" data-mask="16">read file</button>
+      <button class="btn ghost mono" data-mask="2">net egress</button>
+      <button class="btn ghost mono" data-mask="1">read secret</button>
+      <button class="btn ghost mono" data-mask="2">net egress</button>
+      <button class="btn ghost mono" id="reset" style="color:var(--dim)">reset</button>
     </div>
-    <p class="mut" style="margin:0;font-size:12.5px">Each click calls <span class="mono">/api/guard</span> on Cloudflare Workers. Reading a secret is allowed; sending data out <em>after</em> reading a secret trips the 8-byte temporal bitboard.</p>
     <div class="board mono" id="board"></div>
-    <table>
+    <table class="mono">
       <thead><tr><th>step</th><th>mask</th><th>83B wasm</th><th>8B history</th><th>verdict</th><th>colo</th></tr></thead>
-      <tbody id="edge" class="mono"></tbody>
+      <tbody id="edge"></tbody>
     </table>
-  </div>
+  </section>
 
-  <p class="mut" style="margin-top:20px;font-size:12px">
-    <b>Honest boundary:</b> the SAT proof covers the compiled policy over capability bits — not an upstream string parser. That is why enforcement sits on real host capability calls (<span class="mono">fs_open</span>, <span class="mono">net_connect</span>). All 21 receipts (including 2 <span class="mono">verified-disproved</span>) are public at <a href="https://github.com/acoyfellow/bitproof">github.com/acoyfellow/bitproof</a>.
-  </p>
+  <footer>
+    The SAT proof covers the compiled policy over capability bits, not whatever produces those bits — which is why enforcement belongs on real host capability calls. 26/26 tests pass; 21 receipts (19 proven, 2 verified-disproved) live in <a href="https://github.com/acoyfellow/bitproof">acoyfellow/bitproof</a>.
+  </footer>
 </div>
 <script type="module" src="./app.js"></script>
 </body>
