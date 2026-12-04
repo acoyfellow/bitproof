@@ -2,9 +2,11 @@
 """Cloudflare PoP bridge for 1 or 2 M5StickC Plus sticks. The host is only the network card; the stick decides.
 
 Auto-discovers /dev/cu.usbserial-* (or pass explicit ports as args).
-  Default : DNS 127.0.0.1:5300, HTTP proxy 127.0.0.1:8899 (routes to PoP 0)
+  Anycast : DNS 127.0.0.1:5300, HTTP proxy 127.0.0.1:8899. Client affinity (client % alive PoPs), health-checked,
+            fails over to a live PoP when one stops answering.
   Per-PoP : PoP 0 -> DNS :5301, proxy :8891 | PoP 1 -> DNS :5302, proxy :8892
   Control : http://127.0.0.1:8898/stats | /pops | /ping | /adapter?pop=0&dns=7&http=7 | /reset
+            /kill?pop=0 (holds EN low through RTS: the chip is off) | /revive?pop=0 | /cmd?pop=0&line=T
 Every decision is appended to /tmp/pocket.jsonl.
 """
 import base64, glob, http.server, json, select, socket, socketserver, sys, threading, time, urllib.parse, zlib
@@ -16,7 +18,15 @@ HTTP_RULES = ["no_cloud_metadata", "no_blocklist", "no_secret_egress"]
 STAT_KEYS = [
     "_", "dns", "dnsBlocked", "http", "httpBlocked", "maxStickUs", "blocklist", "mmap",
     "freeHeap", "dnsAdapter", "httpAdapter", "popId", "peerId", "syncTx", "syncRx", "rssi", "pingUs",
+    "bans", "routes", "bulkTx", "bulkRx", "rateLimit", "staUp", "staIp", "apDns", "web",
 ]
+RULE_RATE = 0x40
+
+
+def why_of(rules, names):
+    w = [r for i, r in enumerate(names) if rules & (1 << i)]
+    if rules & RULE_RATE: w.append("rate_limited")
+    return w
 
 
 class Stick:
@@ -28,6 +38,7 @@ class Stick:
         self.p.open()
         self.lock, self.seq, self.buf = threading.Lock(), 0, b""
         self.pop_id = "0000"
+        self.alive, self.killed = True, False
         self.wait_ready()
         st = self.stats()
         self.pop_id = st.get("popId", "0000")
@@ -69,13 +80,32 @@ class Stick:
         rtt = int(r[1])
         return {"ok": rtt >= 0, "pop": self.idx, "popId": self.pop_id, "rttUs": rtt, "peerId": r[2], "rssi": int(r[3])}
 
-    def decide(self, kind, client, payload):
+    def kill(self):
+        self.killed, self.alive = True, False
+        self.p.rts = True          # EN low: chip held in reset
+
+    def revive(self):
+        self.p.rts = False
+        self.killed = False
+        t = time.time()
+        while time.time() - t < 20:
+            time.sleep(0.5)
+            if self.raw("S", "@S", timeout=0.5):
+                self.alive = True
+                return time.time() - t
+        return -1
+
+    def decide(self, kind, client, payload, timeout=1.0):
+        if self.killed:
+            self.alive = False
+            return None
         self.seq += 1
         seq = self.seq
         t0 = time.perf_counter()
-        r = self.raw(f"{kind} {seq} {client} {payload}", f"@{kind} {seq} ")
+        r = self.raw(f"{kind} {seq} {client} {payload}", f"@{kind} {seq} ", timeout=timeout)
         rtt = (time.perf_counter() - t0) * 1e6
         if not r:
+            self.alive = False
             return None
         return {
             "pop": self.idx, "popId": self.pop_id, "block": r[2] == "1",
@@ -84,6 +114,38 @@ class Stick:
 
 
 STICKS = []
+
+
+class Anycast:
+    """Front door over all PoPs: client affinity, fail over to the next live PoP."""
+    is_anycast = True
+    pop_id = "any"
+
+    def order(self, client):
+        n = len(STICKS)
+        return [STICKS[(client + k) % n] for k in range(n)]
+
+    def decide(self, kind, client, payload):
+        tried = []
+        for st in self.order(client):
+            if not st.alive and tried == [] and any(s.alive for s in STICKS if s is not st):
+                tried.append(st.pop_id + ":down")
+                continue
+            d = st.decide(kind, client, payload, timeout=0.6)
+            if d is not None:
+                d["anycast"] = True
+                d["failover"] = tried
+                return d
+            tried.append(st.pop_id + ":timeout")
+        return None
+
+
+def health_loop():
+    while True:
+        for s in STICKS:
+            if not s.alive and not s.killed:
+                if s.raw("S", "@S", timeout=0.3): s.alive = True
+        time.sleep(1)
 
 
 # ---------------- DNS ----------------
@@ -130,7 +192,9 @@ def make_dns_handler(stick):
             client = (ecs if ecs is not None else zlib.crc32(self.client_address[0].encode())) % 50000
             d = stick.decide("D", client, pkt.hex())
             if d is None: return
-            if d["block"]:
+            if d["block"] and d["rules"] & RULE_RATE:
+                resp = pkt[:2] + b"\x81\x85" + pkt[4:6] + bytes(6) + pkt[12:qend]   # REFUSED
+            elif d["block"]:
                 resp = blocked_answer(pkt, qtype, qend)
             else:
                 u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.settimeout(2)
@@ -141,7 +205,7 @@ def make_dns_handler(stick):
                 finally:
                     u.close()
             sock.sendto(resp, self.client_address)
-            d.update(kind="dns", client=client, name=name, qtype=qtype, why=[r for i, r in enumerate(DNS_RULES) if d["rules"] & (1 << i)], e2eUs=round((time.perf_counter() - t0) * 1e6), t=time.time())
+            d.update(kind="dns", client=client, name=name, qtype=qtype, why=why_of(d["rules"], DNS_RULES), e2eUs=round((time.perf_counter() - t0) * 1e6), t=time.time())
             LOG.write(json.dumps(d) + "\n")
     return DNSHandler
 
@@ -188,11 +252,13 @@ def make_proxy_handler(stick):
                 u = urllib.parse.urlsplit(target)
                 host, port, path = u.hostname or "", u.port or 80, (u.path or "/") + ("?" + u.query if u.query else "")
             d = stick.decide("H", agent, f"{method} {host} {path.replace(' ', '%20')[:300]}")
-            why = [r for i, r in enumerate(HTTP_RULES) if d and d["rules"] & (1 << i)]
+            why = why_of(d["rules"], HTTP_RULES) if d else []
             if d is None or d["block"]:
-                msg = (f"bitproof pop {stick.pop_id} blocked {method} {host}: {','.join(why) or 'no verdict'}\n").encode()
-                self.connection.sendall(b"HTTP/1.1 403 Forbidden\r\nX-Bitproof: " + ",".join(why).encode() + b"\r\nX-Bitproof-Pop: " + stick.pop_id.encode() + b"\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(msg) + msg)
-                status = 403
+                pid = d["popId"] if d else "none"
+                code = b"429 Too Many Requests" if d and d["rules"] & RULE_RATE else b"403 Forbidden"
+                msg = (f"bitproof pop {pid} blocked {method} {host}: {','.join(why) or 'no verdict'}\n").encode()
+                self.connection.sendall(b"HTTP/1.1 " + code + b"\r\nX-Bitproof: " + ",".join(why).encode() + b"\r\nX-Bitproof-Pop: " + pid.encode() + b"\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(msg) + msg)
+                status = 429 if d and d["rules"] & RULE_RATE else 403
             else:
                 try:
                     up = socket.create_connection((host, port), timeout=5)
@@ -227,7 +293,14 @@ class Ctl(http.server.BaseHTTPRequestHandler):
         elif u.path == "/ping":
             r = st.ping()
         elif u.path == "/pops":
-            r = [s.stats() for s in STICKS]
+            r = [dict(s.stats(), alive=s.alive, killed=s.killed) if not s.killed else {"pop": s.idx, "popId": s.pop_id, "alive": False, "killed": True} for s in STICKS]
+        elif u.path == "/kill":
+            st.kill(); r = {"pop": st.idx, "popId": st.pop_id, "killed": True, "t": time.time()}
+        elif u.path == "/revive":
+            secs = st.revive(); r = {"pop": st.idx, "popId": st.pop_id, "bootSeconds": round(secs, 2), "alive": st.alive}
+        elif u.path == "/cmd":
+            line = q.get("line", "S")
+            r = st.raw(line, "@" + line[0], timeout=float(q.get("timeout", "12")))
         else:
             r = st.stats()
         body = json.dumps(r).encode()
@@ -243,9 +316,11 @@ if __name__ == "__main__":
     if not ports:
         raise SystemExit("no /dev/cu.usbserial-* stick found")
     STICKS = [Stick(i, p) for i, p in enumerate(ports)]
+    ANY = Anycast()
+    threading.Thread(target=health_loop, daemon=True).start()
     srvs = [
-        TUDP(("127.0.0.1", 5300), make_dns_handler(STICKS[0])),
-        TTCP(("127.0.0.1", 8899), make_proxy_handler(STICKS[0])),
+        TUDP(("127.0.0.1", 5300), make_dns_handler(ANY)),
+        TTCP(("127.0.0.1", 8899), make_proxy_handler(ANY)),
         http.server.ThreadingHTTPServer(("127.0.0.1", 8898), Ctl),
     ]
     for i, s in enumerate(STICKS):
@@ -254,6 +329,6 @@ if __name__ == "__main__":
     for srv in srvs:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     desc = " ".join(f"pop{i}({s.pop_id})=dns:{5301+i}/proxy:{8891+i}" for i, s in enumerate(STICKS))
-    print(f"POP BRIDGE UP ({len(STICKS)} pop) default=dns:5300/proxy:8899 ctl=127.0.0.1:8898 {desc}", flush=True)
+    print(f"POP BRIDGE UP ({len(STICKS)} pop) anycast=dns:5300/proxy:8899 ctl=127.0.0.1:8898 {desc}", flush=True)
     while True:
         time.sleep(3600)
