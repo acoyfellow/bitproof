@@ -2,10 +2,10 @@
 
 > Block agent tool calls by what they do, not what they say. A TypeScript guard on named capabilities (read_secret, net_egress, rm_rf, ...) with 8 bytes of history per session. Deny rules are proven with a DPLL SAT solver and compiled to a small WebAssembly guard.
 
-Install: `bun add github:acoyfellow/bitproof`. This is a GitHub dependency, not npm: package.json gets `"bitproof": "github:acoyfellow/bitproof"`, and `from "bitproof"` resolves to it. Never `npm install bitproof` or `bunx bitproof`: the npm name belongs to an unrelated package. CLI: `bun run bitproof` (local install only).
+Install: `bun add github:acoyfellow/bitproof`, then `import { createGuard } from "@acoyfellow/bitproof"`. CLI: `bun run bitproof build`.
 
 ```ts
-import { createGuard } from "bitproof";
+import { createGuard } from "@acoyfellow/bitproof";
 const guard = createGuard({
   deny: { no_rm_rf: ["rm_rf"] },
   denyAfter: { no_secret_egress: { first: "read_secret", then: "net_egress" } },

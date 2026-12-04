@@ -10,20 +10,12 @@ bitproof checks the capabilities each tool call uses (`read_secret`, `net_egress
 bun add github:acoyfellow/bitproof
 ```
 
-This installs from GitHub, not npm. Bun adds this line to your `package.json`, and `import ... from "bitproof"` resolves to it:
-
-```json
-"dependencies": { "bitproof": "github:acoyfellow/bitproof" }
-```
-
-Do not run `npm install bitproof` or `bunx bitproof`. The npm name `bitproof` belongs to an unrelated 2022 package. Use `bun run bitproof` for the CLI; it only runs the local GitHub install.
-
 Bun and Cloudflare Workers (wrangler bundles the TypeScript). No dependencies.
 
 ## Use
 
 ```ts
-import { createGuard } from "bitproof";
+import { createGuard } from "@acoyfellow/bitproof";
 
 const guard = createGuard({
   deny: { no_rm_rf: ["rm_rf"], no_ssh_archive: ["read_ssh", "archive"] },
